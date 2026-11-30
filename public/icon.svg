@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FAFAFA"/>
+      <stop offset="0.45" stop-color="#D4D4D4"/>
+      <stop offset="0.62" stop-color="#6E6E6E"/>
+      <stop offset="0.78" stop-color="#E5E5E5"/>
+      <stop offset="1" stop-color="#A3A3A3"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#525252" stop-opacity=".9"/>
+    </linearGradient>
+    <radialGradient id="bg" cx=".5" cy=".35" r=".75">
+      <stop offset="0" stop-color="#171717"/>
+      <stop offset="1" stop-color="#000"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="6" y="6" width="500" height="500" rx="106" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="4"/>
+  <!-- T -->
+  <path d="M96 132h208v52h-76v196h-56V184H96z" fill="url(#chrome)" stroke="url(#edge)" stroke-width="3"/>
+  <!-- V -->
+  <path d="M244 214h58l46 116 46-116h58l-78 186h-52z" fill="url(#chrome)" stroke="url(#edge)" stroke-width="3"/>
+</svg>
