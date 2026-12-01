@@ -43,6 +43,14 @@ const tradeFromRow = (r: Row): Trade => {
     notes: (r.notes as string) ?? undefined,
     tags: (r.tags as string[]) ?? [],
     source: r.source as Trade["source"],
+    stage: (r.stage as Trade["stage"]) ?? "fechado",
+    strategy: (r.strategy as Trade["strategy"]) ?? undefined,
+    concepts: (r.concepts as string[] | null)?.length ? (r.concepts as string[]) : undefined,
+    stopLoss: r.stop_loss == null ? undefined : Number(r.stop_loss),
+    takeProfit: r.take_profit == null ? undefined : Number(r.take_profit),
+    shots: r.shot_before || r.shot_after
+      ? { before: (r.shot_before as string) ?? undefined, after: (r.shot_after as string) ?? undefined }
+      : undefined,
     state: s
       ? {
           emotion: Number(s.emotion),
@@ -73,6 +81,7 @@ export async function loadCloud(): Promise<{
   profile: Partial<Profile>;
   accounts: Account[];
   trades: Trade[];
+  positions: Trade[];
   journal: JournalEntry[];
   plan: TradingPlan | null;
   checkins: DailyCheckin[];
@@ -94,6 +103,7 @@ export async function loadCloud(): Promise<{
   ]);
   const p = prof.data as Row | null;
   const pl = plan.data as Row | null;
+  const allTrades = ((trs.data as Row[]) ?? []).map(tradeFromRow);
   return {
     profile: p
       ? {
@@ -106,7 +116,8 @@ export async function loadCloud(): Promise<{
         }
       : { email: auth.user.email ?? "" },
     accounts: ((accs.data as Row[]) ?? []).map(accountFromRow),
-    trades: ((trs.data as Row[]) ?? []).map(tradeFromRow),
+    trades: allTrades.filter((t) => t.stage === "fechado"),
+    positions: allTrades.filter((t) => t.stage !== "fechado"),
     journal: ((jr.data as Row[]) ?? []).map(journalFromRow),
     plan: pl
       ? {
@@ -138,14 +149,13 @@ async function run(label: string, p: PromiseLike<{ error: { message: string } | 
   if (error) throw new Error(`${label}: ${error.message}`);
 }
 
+let warnedNoStrategyColumns = false;
+
 export const cloud = {
   async upsertTrades(trades: Trade[]) {
     const sb = getSupabase();
     if (!sb || !trades.length) return;
-    await run(
-      "trades",
-      sb.from("trades").upsert(
-        trades.map((t) => ({
+    const rows = trades.map((t) => ({
           id: t.id,
           account_id: t.accountId,
           symbol: t.symbol,
@@ -161,9 +171,25 @@ export const cloud = {
           notes: t.notes ?? null,
           tags: t.tags,
           source: t.source,
-        })),
-      ),
-    );
+          stage: t.stage ?? "fechado",
+          strategy: t.strategy ?? null,
+          concepts: t.concepts ?? [],
+          stop_loss: t.stopLoss ?? null,
+          take_profit: t.takeProfit ?? null,
+          shot_before: t.shots?.before ?? null,
+          shot_after: t.shots?.after ?? null,
+        }));
+    const { error } = await sb.from("trades").upsert(rows);
+    if (error) {
+      // migração 0005 ainda não aplicada: grava sem estratégia/conceitos em vez de perder o trade
+      if (/strategy|concepts/.test(error.message)) {
+        if (!warnedNoStrategyColumns) {
+          warnedNoStrategyColumns = true;
+          console.warn("TRADX: colunas strategy/concepts em falta — aplica supabase/migrations/0005_trade_strategy.sql");
+        }
+        await run("trades", sb.from("trades").upsert(rows.map(({ strategy: _s, concepts: _c, ...rest }) => rest)));
+      } else throw new Error(`trades: ${error.message}`);
+    }
     const states = trades.filter((t) => t.state);
     if (states.length)
       await run(

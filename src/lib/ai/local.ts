@@ -2,6 +2,7 @@
 // Regras simples e transparentes, sempre honestas com os números.
 import type { TraderSnapshot } from "./context";
 import { money, num, pct } from "../format.ts";
+import { STRATEGIES, normalize, type Strategy } from "../strategies.ts";
 
 export interface Extraction {
   mistake: string | null;
@@ -113,7 +114,92 @@ export function localInsight(s: TraderSnapshot): string {
   return lines.join("\n\n");
 }
 
+// ───────── Mentor TRADX (SMC / S&D / ICT) sem API ─────────
+
+const rTxt = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}R`;
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const has = (text: string, w: string) => new RegExp(`(^|[^a-z0-9])${escapeRe(w)}($|[^a-z0-9])`).test(text);
+const NL = "\n";
+
+function strategyIn(q: string): Strategy | undefined {
+  return STRATEGIES.find((st) => [st.short.toLowerCase(), ...st.keywords].some((k) => has(q, normalize(k))));
+}
+
+/** Respostas de mentor a partir da base de conhecimento + estatísticas do trader. null = não é pergunta de mentor. */
+export function mentorAnswer(question: string, s: TraderSnapshot): string | null {
+  const q = normalize(question);
+  const stats = s.strategies ?? [];
+  const st = strategyIn(q);
+
+  // "que estratégia funciona melhor para mim?"
+  if (/estrategia/.test(q) && /(melhor|funciona|compar|qual)/.test(q) && !st) {
+    if (!stats.length)
+      return "Ainda não tens trades marcados com estratégia. Ao registar um trade, escolhe **SMC**, **S&D** ou **ICT** e marca os conceitos — depois de ~5 trades por estratégia, comparo-as com os teus números.";
+    const rows = [...stats]
+      .sort((a, b) => b.expR - a.expR)
+      .map((x) => `- **${x.short}**: ${x.trades} trades, acerto ${pct(x.winRate, 0)}, expectativa ${rTxt(x.expR)}, resultado ${money(x.pnl, "USD", { sign: true })}`);
+    const ins = (s.strategyInsights ?? []).slice(0, 3).map((i) => `- ${i.title}: ${i.body}`);
+    return [`**As tuas estratégias (90 dias):**`, "", ...rows, ...(ins.length ? ["", "**O que os dados dizem:**", ...ins] : [])].join(NL);
+  }
+
+  // conceito concreto (FVG, order block, CHoCH, kill zone…): o alias mais longo ganha
+  let hit: { st: Strategy; c: Strategy["concepts"][number]; len: number } | null = null;
+  for (const x of st ? [st, ...STRATEGIES.filter((y) => y !== st)] : STRATEGIES)
+    for (const c of x.concepts)
+      for (const a of [c.label, ...c.aliases]) {
+        const n = normalize(a);
+        if (n.length >= 2 && has(q, n) && (!hit || n.length > hit.len)) hit = { st: x, c, len: n.length };
+      }
+  const asksReview = /(reve|rever|meus trades|minhas|como estou|onde estou a errar|analisa)/.test(q);
+
+  if (hit && !asksReview) {
+    const h = hit;
+    const mine = stats.find((x) => x.id === h.st.id)?.concepts.find((c) => c.id === h.c.id);
+    return [
+      `**${h.c.label}** (${h.st.short}) — ${h.c.short}`,
+      "",
+      `**Na prática:** ${h.c.howTo}`,
+      ...(mine ? ["", `**Nos teus trades:** ${mine.trades} trades com ${h.c.label}, acerto ${pct(mine.winRate, 0)}, ${rTxt(mine.expR)} por trade.`] : []),
+      "",
+      `_Primeiro passo do modelo ${h.st.short}: ${h.st.entryModel[0]}_`,
+    ].join(NL);
+  }
+
+  if (st) {
+    const mine = stats.find((x) => x.id === st.id);
+    if (asksReview) {
+      if (!mine) return `Ainda não tens trades ${st.short} marcados. Escolhe ${st.short} em "Estratégia" ao registar trades para eu os poder rever.`;
+      const ranked = mine.concepts.filter((c) => c.trades >= 3).sort((a, b) => b.expR - a.expR);
+      const ins = (s.strategyInsights ?? []).filter((i) => i.title.includes(st.short)).map((i) => `- ${i.title}: ${i.body}`);
+      return [
+        `**Revisão ${st.short}:** ${mine.trades} trades, acerto ${pct(mine.winRate, 0)}, expectativa ${rTxt(mine.expR)}, checklist cumprida em ${pct(mine.checklistRate, 0)}.`,
+        ...(ranked.length
+          ? ["", `- Melhor conceito: **${ranked[0].label}** (${rTxt(ranked[0].expR)}, ${ranked[0].trades} trades)`, `- Mais fraco: **${ranked[ranked.length - 1].label}** (${rTxt(ranked[ranked.length - 1].expR)})`]
+          : []),
+        ...(ins.length ? ["", ...ins] : []),
+        "",
+        `**Ação:** usa a checklist ${st.short} do Mentor como checklist do plano e não entres sem os ${st.checklist.length} pontos.`,
+      ].join(NL);
+    }
+    if (/(modelo|como|explica|playbook|passo|entrada|checklist|o que e)/.test(q))
+      return [
+        `**${st.name}** — ${st.summary}`,
+        "",
+        "**Modelo de entrada:**",
+        ...st.entryModel.map((x, i) => `${i + 1}. ${x}`),
+        "",
+        "**Checklist:**",
+        ...st.checklist.map((x) => `- ${x}`),
+        "",
+        `**Erro mais comum:** ${st.mistakes[0]}`,
+      ].join(NL);
+  }
+  return null;
+}
+
 export function localChat(question: string, s: TraderSnapshot): string {
+  const mentor = mentorAnswer(question, s);
+  if (mentor) return mentor;
   const q = question.toLowerCase();
   if (/(score|vaelor)/.test(q)) {
     const sc = s.score;

@@ -32,13 +32,39 @@ export interface TradeState {
   checklistDone: boolean;
 }
 
+/**
+ * Ciclo de vida: "pendente" (ordem colocada depois da análise) → "ativo" (ordem acionada)
+ * → "fechado" (resultado conhecido). Sem valor = fechado (trades antigos, CSV).
+ * Só trades fechados entram nas métricas; pendentes/ativos vivem em `positions` no store.
+ */
+export type TradeStage = "pendente" | "ativo" | "fechado";
+
+/**
+ * Referências dos screenshots do trade.
+ * "idb:<id>" = imagem no IndexedDB do browser (modo demo);
+ * "sb:<caminho>" = objeto no bucket privado trade-shots (modo cloud).
+ */
+export interface TradeShots {
+  before?: string;
+  after?: string;
+}
+
 export interface Trade {
   id: string;
   accountId: string;
   symbol: string;
   direction: Direction;
   entry: number;
+  /** Preço de saída. 0 enquanto o trade está pendente/ativo. */
   exit: number;
+  stage?: TradeStage;
+  /** Estratégia do Mentor TRADX (ver lib/strategies.ts). */
+  strategy?: "smc" | "sd" | "ict";
+  /** Ids dos conceitos da estratégia usados neste trade (ex.: ["choch", "ob", "fvg"]). */
+  concepts?: string[];
+  stopLoss?: number;
+  takeProfit?: number;
+  shots?: TradeShots;
   lots: number;
   /** Valor arriscado na moeda da conta (distância ao stop × lote). */
   risk: number;

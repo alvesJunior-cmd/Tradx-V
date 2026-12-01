@@ -23,7 +23,7 @@ Copia `.env.example` para `.env.local` e preenche:
 
 ### Supabase
 
-1. Cria um projeto e corre, por ordem, `supabase/migrations/0001_schema.sql` e `0002_metrics_views.sql` (SQL Editor ou `supabase db push`).
+1. Cria um projeto e corre, por ordem, `supabase/migrations/0001_schema.sql`, `0002_metrics_views.sql`, `0003_grants.sql`, `0004_trade_stages_shots.sql` e `0005_trade_strategy.sql` (SQL Editor ou `supabase db push`).
 2. Em Authentication → URL configuration, adiciona `https://<o-teu-domínio>/auth/callback`.
 3. (Opcional) ativa o fornecedor Google.
 

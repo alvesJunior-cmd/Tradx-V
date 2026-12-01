@@ -63,7 +63,7 @@ export default function DefinicoesPage() {
 
   const exportAll = () => {
     const state = useApp.getState();
-    const data = { exportedAt: new Date().toISOString(), profile: state.profile, accounts: state.accounts, trades: state.trades, journal: state.journal, plan: state.plan, checkins: state.checkins };
+    const data = { exportedAt: new Date().toISOString(), profile: state.profile, accounts: state.accounts, trades: state.trades, positions: state.positions, journal: state.journal, plan: state.plan, checkins: state.checkins };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     Object.assign(document.createElement("a"), { href: url, download: "tradx-vaelor-dados.json" }).click();
     URL.revokeObjectURL(url);

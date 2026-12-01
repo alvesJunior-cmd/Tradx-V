@@ -1,10 +1,13 @@
 "use client";
-import { Pencil, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Camera, Pencil, Trash2 } from "lucide-react";
 import { Money, StatusText, cn } from "./ui";
 import { useApp } from "@/lib/store";
 import { planViolations, rMultiple, sessionOf, statusOf } from "@/lib/metrics";
 import { dateTime, money, rr } from "@/lib/format";
 import type { Trade } from "@/lib/types";
+
+const PAGE = 100;
 
 /** Tabela de operações — sem vidro; status só como texto colorido (PRD §7). */
 export function TradesTable({ trades, compact = false, limit }: { trades: Trade[]; compact?: boolean; limit?: number }) {
@@ -13,7 +16,12 @@ export function TradesTable({ trades, compact = false, limit }: { trades: Trade[
   const all = useApp((s) => s.trades);
   const openTradeForm = useApp((s) => s.openTradeForm);
   const deleteTrade = useApp((s) => s.deleteTrade);
-  const rows = [...trades].sort((a, b) => b.closedAt.localeCompare(a.closedAt)).slice(0, limit);
+  const openViewer = useApp((s) => s.openViewer);
+  // sem limite fixo, mostra 100 linhas de cada vez (milhares de linhas de um CSV pesam no DOM)
+  const [shown, setShown] = useState(PAGE);
+  const sorted = useMemo(() => [...trades].sort((a, b) => b.closedAt.localeCompare(a.closedAt)), [trades]);
+  const rows = sorted.slice(0, limit ?? shown);
+  const hidden = limit ? 0 : sorted.length - rows.length;
 
   if (!rows.length) return <p className="py-8 text-center text-sm text-n-500">Sem operações no período.</p>;
 
@@ -42,6 +50,11 @@ export function TradesTable({ trades, compact = false, limit }: { trades: Trade[
                 <td className="px-2 py-2.5">
                   <span className="font-medium text-n-950">{t.symbol}</span>
                   <span className="ml-1.5 text-xs text-n-500">{t.direction === "buy" ? "Compra" : "Venda"}</span>
+                  {(t.shots?.before || t.shots?.after) && (
+                    <button onClick={() => openViewer(t.id)} className="ml-1.5 inline-flex align-middle text-n-500 hover:text-n-950" aria-label="Ver screenshots" title="Ver screenshots antes/depois">
+                      <Camera size={13} />
+                    </button>
+                  )}
                 </td>
                 {!compact && <td className="px-2 py-2.5 text-n-600">{sessionOf(t.openedAt)}</td>}
                 <td className="px-2 py-2.5"><StatusText status={statusOf(t.pnl)} /></td>
@@ -75,6 +88,13 @@ export function TradesTable({ trades, compact = false, limit }: { trades: Trade[
           })}
         </tbody>
       </table>
+      {hidden > 0 && (
+        <div className="flex justify-center pt-3">
+          <button onClick={() => setShown((n) => n + PAGE)} className="rounded-xl border border-n-300 px-4 py-2 text-xs text-n-700 hover:border-n-500 hover:text-n-950">
+            Mostrar mais {Math.min(PAGE, hidden)} de {hidden} restantes
+          </button>
+        </div>
+      )}
     </div>
   );
 }

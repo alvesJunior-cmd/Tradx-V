@@ -7,7 +7,6 @@ import { useApp } from "@/lib/store";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getSupabase } from "@/lib/supabase/client";
 import { Button, Field, Glass, Input } from "./ui";
-import { Logo } from "./logo";
 
 function Inner({ mode }: { mode: "entrar" | "registar" }) {
   const router = useRouter();
@@ -75,7 +74,12 @@ function Inner({ mode }: { mode: "entrar" | "registar" }) {
     <div className="bg-grid relative flex min-h-dvh items-center justify-center px-4 py-10">
       <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/4 h-96 w-96 -translate-x-1/2 rounded-full bg-n-700/10 blur-3xl" />
       <div className="w-full max-w-md">
-        <Link href="/" className="mb-8 flex justify-center"><Logo size={36} /></Link>
+        {/* só o wordmark TRADX, centrado (o tracking à direita é compensado com padding à esquerda) */}
+        <Link href="/" aria-label="TRADX VAELOR — página inicial" className="mb-8 block text-center">
+          <span className="text-chrome inline-block pl-[0.34em] text-5xl font-semibold tracking-[0.34em] drop-shadow-[0_0_24px_rgba(229,229,229,0.18)] sm:text-6xl">
+            TRADX
+          </span>
+        </Link>
         <Glass glow className="p-7">
           <h1 className="text-xl font-semibold text-n-950">{mode === "entrar" ? "Entrar" : "Criar conta"}</h1>
           <p className="mt-1 text-sm text-n-600">{mode === "entrar" ? "Bem-vindo de volta ao teu diário." : "14 dias grátis, sem cartão."}</p>

@@ -5,10 +5,16 @@ const nf = (min: number, max: number) =>
 
 export const USD_TO_MZN = 63.9; // referência; atualizar com câmbio real em produção
 
-export function money(v: number, currency = "USD", opts: { sign?: boolean; compact?: boolean } = {}) {
+/**
+ * compact: abrevia a partir de 10 000 (10k). short: para células minúsculas
+ * (calendário do Início): sem cêntimos e abreviado a partir de 1000 (1,2k).
+ */
+export function money(v: number, currency = "USD", opts: { sign?: boolean; compact?: boolean; short?: boolean; noSymbol?: boolean } = {}) {
   const abs = Math.abs(v);
-  const body = opts.compact && abs >= 10000 ? nf(0, 1).format(abs / 1000) + "k" : nf(2, 2).format(abs);
-  const sym = currency === "USD" ? "$" : currency === "EUR" ? "€" : currency === "MZN" ? "MT " : currency + " ";
+  const body = opts.short
+    ? abs >= 1000 ? nf(0, 1).format(abs / 1000) + "k" : nf(0, 0).format(abs)
+    : opts.compact && abs >= 10000 ? nf(0, 1).format(abs / 1000) + "k" : nf(2, 2).format(abs);
+  const sym = opts.noSymbol ? "" : currency === "USD" ? "$" : currency === "EUR" ? "€" : currency === "MZN" ? "MT " : currency + " ";
   const sign = v < 0 ? "−" : opts.sign && v > 0 ? "+" : "";
   return `${sign}${sym}${body}`;
 }
@@ -27,8 +33,19 @@ export function monthLabel(year: number, month: number) {
   const s = new Date(year, month, 1).toLocaleDateString("pt-PT", { month: "long", year: "numeric" });
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
-export function uid() {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : Math.random().toString(36).slice(2) + Date.now().toString(36);
+/**
+ * UUID v4 sempre válido (as colunas id do Supabase são uuid).
+ * crypto.randomUUID só existe em HTTPS/localhost; ao abrir o app pelo IP da rede
+ * (telemóvel em http://10.x.x.x) usa-se getRandomValues, que existe em qualquer contexto.
+ */
+export function uid(): string {
+  const c = typeof crypto !== "undefined" ? crypto : undefined;
+  if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  const b = new Uint8Array(16);
+  if (c?.getRandomValues) c.getRandomValues(b);
+  else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }

@@ -224,7 +224,7 @@ export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: 
 
 // ───────── Modal (vidro) ─────────
 
-export function Modal({ open, onClose, title, children, size = "md", footer }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; size?: "sm" | "md" | "lg"; footer?: ReactNode }) {
+export function Modal({ open, onClose, title, children, size = "md", footer }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; size?: "sm" | "md" | "lg" | "xl"; footer?: ReactNode }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -246,6 +246,7 @@ export function Modal({ open, onClose, title, children, size = "md", footer }: {
           size === "sm" && "sm:max-w-md",
           size === "md" && "sm:max-w-xl",
           size === "lg" && "sm:max-w-3xl",
+          size === "xl" && "sm:max-w-6xl",
         )}
       >
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">

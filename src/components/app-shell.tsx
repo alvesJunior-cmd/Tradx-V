@@ -15,6 +15,7 @@ import { Select, cn } from "./ui";
 import { TradeFormModal } from "./trade-form";
 import { VoiceRecorder } from "./voice-recorder";
 import { CommandPalette } from "./command-palette";
+import { ShotViewerModal } from "./shots";
 
 function Toaster() {
   const toasts = useApp((s) => s.toasts);
@@ -22,13 +23,14 @@ function Toaster() {
   return (
     <div className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex flex-col items-center gap-2 px-3 sm:bottom-6 sm:left-auto sm:right-6 sm:top-auto sm:items-end">
       {toasts.map((t) => (
-        <div key={t.id} role="status" className="glass animate-fade-up pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl px-4 py-3">
+        // o toast não captura cliques (pode estar por cima do botão principal de um modal); só o × é clicável
+        <div key={t.id} role="status" className="glass animate-fade-up flex w-full max-w-sm items-start gap-3 rounded-2xl px-4 py-3">
           <span className={cn("mt-1 h-2 w-2 shrink-0 rounded-full", t.tone === "erro" ? "bg-loss" : t.tone === "aviso" ? "bg-warn" : t.tone === "sucesso" ? "bg-tp" : "bg-n-700")} />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-n-950">{t.title}</p>
             {t.body && <p className="mt-0.5 text-xs text-n-700">{t.body}</p>}
           </div>
-          <button onClick={() => dismiss(t.id)} className="text-n-500 hover:text-n-950" aria-label="Fechar"><X size={14} /></button>
+          <button onClick={() => dismiss(t.id)} className="pointer-events-auto text-n-500 hover:text-n-950" aria-label="Fechar"><X size={14} /></button>
         </div>
       ))}
     </div>
@@ -234,7 +236,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Navegação inferior mobile (vidro) com gravação por voz ao centro */}
       <nav className="no-print fixed inset-x-3 bottom-3 z-30 lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <div className="glass grid grid-cols-5 items-center rounded-[24px] px-1 py-1.5">
-          {[NAV[0], NAV[1]].map((n) => (
+          {["/app", "/app/diario"].map((h) => NAV.find((n) => n.href === h)!).map((n) => (
             <Link key={n.href} href={n.href} className={cn("flex flex-col items-center gap-0.5 py-1 text-[10px]", isActive(n.href) ? "text-n-950" : "text-n-500")}>
               <n.icon size={20} strokeWidth={1.75} /> {n.short}
             </Link>
@@ -242,7 +244,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button onClick={() => setVoiceOpen(true)} className="btn-silver mx-auto -mt-7 flex h-14 w-14 items-center justify-center rounded-full" aria-label="Gravar nota de voz">
             <Mic size={22} />
           </button>
-          {[NAV[3], NAV[6]].map((n) => (
+          {["/app/galeria", "/app/ai"].map((h) => NAV.find((n) => n.href === h)!).map((n) => (
             <Link key={n.href} href={n.href} className={cn("flex flex-col items-center gap-0.5 py-1 text-[10px]", isActive(n.href) ? "text-n-950" : "text-n-500")}>
               <n.icon size={20} strokeWidth={1.75} /> {n.short}
             </Link>
@@ -251,6 +253,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <TradeFormModal />
+      <ShotViewerModal />
       <VoiceRecorder />
       <CommandPalette />
       <Toaster />
