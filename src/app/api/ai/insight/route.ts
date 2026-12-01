@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
-import { AI_MODEL, FALLBACK, SYSTEM_PROMPT, claude, gateAiRequest, hasClaude, textOf } from "@/lib/ai/claude";
+import { AI_MODEL, FALLBACK, KNOWLEDGE_PROMPT, SYSTEM_PROMPT, claude, gateAiRequest, hasClaude, textOf } from "@/lib/ai/claude";
 import { localInsight } from "@/lib/ai/local";
 import type { TraderSnapshot } from "@/lib/ai/context";
 
@@ -23,11 +23,14 @@ export async function POST(req: Request) {
       max_tokens: 4000,
       ...FALLBACK,
       output_config: { effort: "medium" },
-      system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+      system: [
+        { type: "text", text: SYSTEM_PROMPT },
+        { type: "text", text: KNOWLEDGE_PROMPT, cache_control: { type: "ephemeral" } },
+      ],
       messages: [
         {
           role: "user",
-          content: `Snapshot de métricas do trader (JSON):\n${json}\n\nEscreve o insight semanal: 1) o que correu bem, 2) o padrão de erro que mais custou dinheiro (com trades concretos), 3) comparação dentro vs. fora do plano, 4) uma regra nova para o plano desta semana. Máximo 180 palavras.`,
+          content: `Snapshot de métricas do trader (JSON):\n${json}\n\nEscreve o insight semanal: 1) o que correu bem, 2) o padrão de erro que mais custou dinheiro (com trades concretos), 3) comparação dentro vs. fora do plano, 4) se houver dados em strategyInsights, o que a estratégia/conceito mais forte e o mais fraco ensinam, 5) uma regra nova para o plano desta semana. Máximo 200 palavras.`,
         },
       ],
     });

@@ -1,4 +1,5 @@
 import type { Account, JournalEntry, Trade, TradingPlan, DailyCheckin } from "./types";
+import type { StrategyId } from "./strategies";
 
 // Gerador determinístico de dados de demonstração (sempre relativos a "hoje").
 
@@ -155,6 +156,29 @@ export function buildDemo(now = new Date()) {
     }
   }
 
+  // Mentor TRADX: estratégia e conceitos (gerador próprio para não alterar os trades acima).
+  // Os conceitos de confirmação aparecem mais nos vencedores, como acontece na prática.
+  const rs = rng(77031);
+  const CONF: Record<StrategyId, { always: string[]; win: string[]; loss: string[] }> = {
+    smc: { always: ["ob", "fvg", "bos", "premium-discount"], win: ["choch", "liquidez", "inducement"], loss: ["poi", "mitigacao"] },
+    sd: { always: ["zona-procura", "zona-oferta", "curva-htf"], win: ["fresca", "partida-forte", "pouco-tempo", "rr-oposta"], loss: ["testada"] },
+    ict: { always: ["fvg", "pd-array", "ote"], win: ["sweep", "mss", "silver-bullet", "smt"], loss: ["judas", "breaker"] },
+  };
+  for (const t of trades) {
+    const x = rs();
+    const sid: StrategyId | null = x < 0.4 ? "smc" : x < 0.65 ? "sd" : x < 0.9 ? "ict" : null;
+    if (!sid) continue;
+    const win = t.pnl >= 0;
+    const pool = CONF[sid];
+    const cs = new Set<string>();
+    const base = pool.always.filter((c) => !(sid === "sd" && c === (t.direction === "buy" ? "zona-oferta" : "zona-procura")));
+    cs.add(base[Math.floor(rs() * base.length)]);
+    for (const c of pool.win) if (rs() < (win ? 0.55 : 0.18)) cs.add(c);
+    for (const c of pool.loss) if (rs() < (win ? 0.12 : 0.45)) cs.add(c);
+    t.strategy = sid;
+    t.concepts = [...cs];
+  }
+
   const recent = [...trades].sort((a, b) => b.closedAt.localeCompare(a.closedAt));
   const loss = recent.find((t) => t.pnl < 0);
   const win = recent.find((t) => t.pnl >= 0);
@@ -188,6 +212,56 @@ export function buildDemo(now = new Date()) {
       confirmed: true,
     });
 
+  // posições abertas: uma ordem pendente acabada de analisar e uma já acionada
+  const ago = (min: number) => new Date(now.getTime() - min * 60000).toISOString();
+  const positions: Trade[] = [
+    {
+      id: "p-1",
+      accountId: "acc-prop",
+      symbol: "XAUUSD",
+      direction: "buy",
+      stage: "pendente",
+      entry: 2318.4,
+      stopLoss: 2309.9,
+      takeProfit: 2335.4,
+      exit: 0,
+      lots: 0.6,
+      risk: 510,
+      pnl: 0,
+      openedAt: ago(25),
+      closedAt: ago(25),
+      setup: "Pullback",
+      strategy: "sd",
+      concepts: ["zona-procura", "fresca", "partida-forte"],
+      notes: "Ordem limite no reteste da zona de procura do H1.",
+      tags: ["plano"],
+      state: { emotion: 4, focus: 4, confidence: 4, checklistDone: true },
+      source: "demo",
+    },
+    {
+      id: "p-2",
+      accountId: "acc-prop",
+      symbol: "EURUSD",
+      direction: "sell",
+      stage: "ativo",
+      entry: 1.0862,
+      stopLoss: 1.0887,
+      takeProfit: 1.0812,
+      exit: 0,
+      lots: 2,
+      risk: 500,
+      pnl: 0,
+      openedAt: ago(70),
+      closedAt: ago(70),
+      setup: "Rompimento",
+      strategy: "ict",
+      concepts: ["sweep", "mss", "fvg"],
+      tags: [],
+      state: { emotion: 3, focus: 4, confidence: 3, checklistDone: true },
+      source: "demo",
+    },
+  ];
+
   const checkins: DailyCheckin[] = [];
-  return { accounts, trades, journal, plan: DEMO_PLAN, checkins };
+  return { accounts, trades, positions, journal, plan: DEMO_PLAN, checkins };
 }

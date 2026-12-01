@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { Mic } from "lucide-react";
 import { PricingGrid } from "./pricing";
-import { ScoreRing, SubBar } from "./charts";
+import { LevelMeter, SegmentBar, Trend } from "./score-panel";
 import { WEEKDAYS } from "@/lib/metrics";
 import { cn } from "./ui";
 
@@ -10,6 +10,9 @@ export function LandingPricing() {
   const router = useRouter();
   return <PricingGrid onChoose={() => router.push("/registar")} />;
 }
+
+// tendência fixa de 14 dias para a pré-visualização do Vaelor Score
+const DEMO_HISTORY = [58, 61, 60, 63, 62, 66, 65, 68, 67, 70, 69, 72, 73, 74].map((score, i) => ({ date: `2026-11-${String(10 + i).padStart(2, "0")}`, score }));
 
 // padrão fixo de um mês para a pré-visualização (1 = Take Profit, -1 = Loss Trade, 0 = sem operações)
 const PATTERN = [0, 0, 1, -1, 1, 0, 0, 1, 1, -1, 1, 1, 0, 0, -1, 1, 1, 1, -1, 0, 0, 1, -1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0];
@@ -23,14 +26,19 @@ export function HeroPreview() {
             <p className="text-xs uppercase tracking-[0.22em] text-n-500">Vaelor Score</p>
             <span className="rounded-full border border-white/15 px-2.5 py-1 text-[11px] text-n-700">Consistente</span>
           </div>
-          <div className="mt-4 flex flex-col items-center gap-6 sm:flex-row">
-            <ScoreRing score={74} size={150} label="de 100" />
-            <div className="w-full flex-1 space-y-3">
-              <SubBar label="Desempenho" value={71} weight="40%" />
-              <SubBar label="Disciplina" value={82} weight="25%" />
-              <SubBar label="Gestão de risco" value={78} weight="20%" />
-              <SubBar label="Psicologia" value={63} weight="15%" />
+          <div className="mt-4 grid items-end gap-4 sm:grid-cols-[auto_1fr]">
+            <div className="flex items-end gap-1.5">
+              <span className="tnum text-chrome text-7xl font-semibold leading-none tracking-tighter">74</span>
+              <span className="mb-2 text-sm text-n-500">/100</span>
             </div>
+            <div className="h-20 min-w-0"><Trend history={DEMO_HISTORY} /></div>
+          </div>
+          <div className="mt-4"><LevelMeter value={74} /></div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-x-6">
+            <SegmentBar label="Desempenho" value={71} weight="40%" />
+            <SegmentBar label="Disciplina" value={82} weight="25%" delay={80} />
+            <SegmentBar label="Gestão de risco" value={78} weight="20%" delay={160} />
+            <SegmentBar label="Psicologia" value={63} weight="15%" delay={240} />
           </div>
           <div className="mt-5 grid grid-cols-7 gap-1 border-t border-white/10 pt-4">
             {WEEKDAYS.map((w) => <span key={w} className="text-center text-[10px] text-n-500">{w}</span>)}

@@ -4,6 +4,7 @@ import { Loader2, Plus, Sparkles } from "lucide-react";
 import { Button, cn } from "./ui";
 import { Markdown } from "./markdown";
 import { useApp, useScopedTrades, useScopedAccounts } from "@/lib/store";
+import { errorMessage, fetchWithTimeout } from "@/lib/http";
 import { buildSnapshot } from "@/lib/ai/context";
 import { localInsight } from "@/lib/ai/local";
 
@@ -25,7 +26,7 @@ export function AiInsight({ className }: { className?: string }) {
   const generate = async () => {
     setBusy(true);
     try {
-      const res = await fetch("/api/ai/insight", {
+      const res = await fetchWithTimeout("/api/ai/insight", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ snapshot: buildSnapshot({ trades, accounts, plan, journal }) }),
@@ -36,7 +37,7 @@ export function AiInsight({ className }: { className?: string }) {
       setText(data.text);
       setEngine(data.engine);
     } catch (e) {
-      toast({ tone: "erro", title: "Insight indisponível", body: (e as Error).message });
+      toast({ tone: "erro", title: "Insight indisponível", body: errorMessage(e) });
     } finally {
       setBusy(false);
     }

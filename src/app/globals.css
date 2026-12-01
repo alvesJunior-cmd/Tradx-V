@@ -146,6 +146,49 @@ body {
   animation: fade-up 0.35s ease-out both;
 }
 
+/* ───────── Vaelor Score "vivo" ───────── */
+/* brilho metálico a percorrer a parte preenchida do medidor */
+@keyframes vs-sheen {
+  0% { transform: translateX(-120%); }
+  60%, 100% { transform: translateX(320%); }
+}
+.vs-sheen {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  mix-blend-mode: overlay;
+  animation: vs-sheen 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+/* linha da tendência desenha-se ao entrar (pathLength = 1) */
+@keyframes vs-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.vs-draw {
+  stroke-dasharray: 1;
+  animation: vs-draw 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+/* batimento do último ponto */
+@keyframes vs-pulse {
+  0% { transform: scale(1); opacity: 0.75; }
+  100% { transform: scale(3.2); opacity: 0; }
+}
+.vs-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vs-pulse 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+/* luz a respirar atrás do número */
+@keyframes vs-breathe {
+  0%, 100% { opacity: 0.35; transform: scale(0.92); }
+  50% { opacity: 0.7; transform: scale(1.05); }
+}
+.vs-breathe {
+  animation: vs-breathe 4.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

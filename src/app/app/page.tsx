@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Activity, Brain, CheckCircle2, Flame, Mic, Sparkles, Target, Wallet, XCircle } from "lucide-react";
 import { useApp, useScopedAccounts, useScopedTrades } from "@/lib/store";
@@ -12,15 +13,18 @@ import {
   maxDrawdown,
   propStatus,
   tiltEvents,
+  scoreHistory,
   vaelorScore,
   type Range,
 } from "@/lib/metrics";
 import { money, pct, num } from "@/lib/format";
 import { Button, Card, CardHeader, Glass, Scale5, Segmented, Stat, cn } from "@/components/ui";
-import { EquityChart, ScoreRing, SubBar } from "@/components/charts";
+import { EquityChart } from "@/components/charts";
+import { ScorePanel } from "@/components/score-panel";
 import { MonthCalendar } from "@/components/month-calendar";
 import { TradesTable } from "@/components/trades-table";
 import { AiInsight } from "@/components/ai-insight";
+import { OpenPositions } from "@/components/open-positions";
 import { PageTitle } from "@/components/app-shell";
 import type { DailyCheckin } from "@/lib/types";
 
@@ -126,6 +130,7 @@ export default function DashboardPage() {
   const accountsAll = useApp((s) => s.accounts);
   const plan = useApp((s) => s.plan);
   const setVoiceOpen = useApp((s) => s.setVoiceOpen);
+  const router = useRouter();
   const trades = useScopedTrades();
   const accounts = useScopedAccounts();
   const [range, setRange] = useState<Range>("30D");
@@ -142,6 +147,7 @@ export default function DashboardPage() {
   }, [trades, range, initial]);
   const tilt = useMemo(() => tiltEvents(t30, plan), [t30, plan]);
   const streak = useMemo(() => disciplineStreak(trades, plan, accountsAll), [trades, plan, accountsAll]);
+  const history = useMemo(() => scoreHistory({ trades, allTrades, plan, accounts: accountsAll, days: 14 }), [trades, allTrades, plan, accountsAll]);
 
   const dd = useMemo(() => {
     const props = accounts.map((a) => ({ a, s: propStatus(a, trades) })).filter((x) => x.s);
@@ -165,41 +171,19 @@ export default function DashboardPage() {
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,26rem)_1fr]">
         {/* Vaelor Score (vidro) */}
-        <Glass glow className="p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs uppercase tracking-[0.22em] text-n-500">Vaelor Score</p>
-              <p className="mt-1 text-sm text-n-700">{score.label}</p>
-            </div>
-            <span className="flex items-center gap-1.5 rounded-full border border-white/15 px-2.5 py-1 text-xs text-n-700" title="Dias seguidos dentro do plano">
-              <Flame size={13} /> {streak} dia{streak === 1 ? "" : "s"} no plano
-            </span>
-          </div>
-          <div className="mt-4 flex flex-col items-center gap-6 sm:flex-row">
-            <ScoreRing score={score.score} label="de 100" />
-            <div className="w-full flex-1 space-y-3">
-              <SubBar label="Desempenho" value={score.D} weight="40%" />
-              <SubBar label="Disciplina" value={score.S} weight="25%" />
-              <SubBar label="Gestão de risco" value={score.R} weight="20%" />
-              <SubBar label="Psicologia" value={score.P} weight="15%" />
-            </div>
-          </div>
-          <div className="mt-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-center">
-            <div>
-              <p className="tnum text-lg font-semibold text-n-950">{score.P}</p>
-              <p className="text-[11px] text-n-500">Psychology Score</p>
-            </div>
-            <div>
-              <p className="tnum text-lg font-semibold text-n-950">{pct(score.details.checklistRate, 0)}</p>
-              <p className="text-[11px] text-n-500">Checklist cumprida</p>
-            </div>
-            <div>
-              <p className={cn("tnum text-lg font-semibold", score.details.tiltCount ? "text-warn" : "text-n-950")}>{score.details.tiltCount}</p>
-              <p className="text-[11px] text-n-500">Sinais de tilt</p>
-            </div>
-          </div>
-          {score.missing.length > 0 && <p className="mt-3 text-[11px] text-n-500">ⓘ {score.missing[0]}</p>}
-        </Glass>
+        <ScorePanel
+          score={score.score}
+          label={score.label}
+          D={score.D}
+          S={score.S}
+          R={score.R}
+          P={score.P}
+          history={history}
+          streak={streak}
+          checklistRate={score.details.checklistRate}
+          tiltCount={score.details.tiltCount}
+          note={score.missing[0]}
+        />
 
         <div className="grid content-start gap-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -220,10 +204,12 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      <OpenPositions hideWhenEmpty />
+
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardHeader title="Calendário" subtitle="Resultado líquido por dia" action={<Link href="/app/calendario" className="text-xs text-n-500 hover:text-n-900">Abrir →</Link>} />
-          <MonthCalendar trades={trades} compact currency={currency} />
+          <MonthCalendar trades={trades} compact currency={currency} onSelectDay={(d) => router.push(`/app/calendario?dia=${d}`)} />
         </Card>
         <TodayPlan />
         <Card className="lg:col-span-2 xl:col-span-1">

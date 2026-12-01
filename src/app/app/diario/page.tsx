@@ -9,6 +9,7 @@ import { dateTime, money } from "@/lib/format";
 import { Button, Card, CardHeader, Empty, Input, Pill, Segmented, Select, StatusText } from "@/components/ui";
 import { TradesTable } from "@/components/trades-table";
 import { PageTitle } from "@/components/app-shell";
+import { OpenPositions } from "@/components/open-positions";
 
 function download(name: string, content: string, type = "text/csv") {
   const blob = new Blob([content], { type });
@@ -70,6 +71,8 @@ export default function DiarioPage() {
       />
 
       {tab === "ops" ? (
+        <>
+        <OpenPositions />
         <Card>
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-56">
@@ -98,6 +101,7 @@ export default function DiarioPage() {
           </div>
           <TradesTable trades={filtered} />
         </Card>
+        </>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {journal.length === 0 && (

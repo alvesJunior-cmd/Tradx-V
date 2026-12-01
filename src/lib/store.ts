@@ -5,6 +5,7 @@ import { persist } from "zustand/middleware";
 import { buildDemo, DEMO_PLAN } from "./demo-data";
 import { cloud, loadCloud } from "./repo";
 import { uid } from "./format";
+import { clearLocalShots, dropShots } from "./shots";
 import { creditsFor, TRIAL_DAYS } from "./plans";
 import type {
   Account,
@@ -31,6 +32,8 @@ interface State {
   profile: Profile;
   accounts: Account[];
   trades: Trade[];
+  /** Trades pendentes (ordem colocada) e ativos (ordem acionada). Fora das métricas até fecharem. */
+  positions: Trade[];
   journal: JournalEntry[];
   plan: TradingPlan;
   checkins: DailyCheckin[];
@@ -41,6 +44,10 @@ interface State {
   paletteOpen: boolean;
   tradeFormOpen: boolean;
   editingTradeId: string | null;
+  /** Valores iniciais ao abrir o formulário (ex.: { stage: "fechado" } no botão Fechar trade). */
+  tradeFormPreset: Partial<Trade> | null;
+  /** Trade aberto no visualizador de screenshots. */
+  viewerTradeId: string | null;
   dismissedAlerts: string[];
 
   // ações
@@ -51,6 +58,12 @@ interface State {
   addTrades: (t: Trade[]) => void;
   updateTrade: (t: Trade) => void;
   deleteTrade: (id: string) => void;
+  upsertPosition: (t: Trade) => void;
+  /** Pendente → ativo (a ordem foi acionada agora). */
+  activatePosition: (id: string) => void;
+  /** Move a posição para os trades fechados com o resultado final. */
+  closePosition: (t: Trade) => void;
+  deletePosition: (id: string) => void;
   upsertAccount: (a: Account) => void;
   deleteAccount: (id: string) => void;
   upsertJournal: (j: JournalEntry) => void;
@@ -67,7 +80,8 @@ interface State {
   dismissAlert: (key: string) => void;
   setVoiceOpen: (v: boolean) => void;
   setPaletteOpen: (v: boolean) => void;
-  openTradeForm: (editId?: string | null) => void;
+  openTradeForm: (editId?: string | null, preset?: Partial<Trade> | null) => void;
+  openViewer: (tradeId: string | null) => void;
   closeTradeForm: () => void;
   resetAll: () => void;
 }
@@ -104,6 +118,7 @@ export const useApp = create<State>()(
         profile: freshProfile(),
         accounts: [],
         trades: [],
+        positions: [],
         journal: [],
         plan: EMPTY_PLAN,
         checkins: [],
@@ -114,15 +129,19 @@ export const useApp = create<State>()(
         paletteOpen: false,
         tradeFormOpen: false,
         editingTradeId: null,
+        tradeFormPreset: null,
+        viewerTradeId: null,
         dismissedAlerts: [],
 
         startDemo: (name) => {
           const d = buildDemo();
+          void clearLocalShots();
           set({
             mode: "demo",
             profile: { ...freshProfile(name || "Trader Demo"), email: "demo@tradxvaelor.app" },
             accounts: d.accounts,
             trades: d.trades,
+            positions: d.positions,
             journal: d.journal,
             plan: d.plan,
             checkins: d.checkins,
@@ -131,17 +150,20 @@ export const useApp = create<State>()(
             dismissedAlerts: [],
           });
         },
-        startEmpty: (name) =>
+        startEmpty: (name) => {
+          void clearLocalShots();
           set({
             mode: "demo",
             profile: freshProfile(name),
             accounts: [],
             trades: [],
+            positions: [],
             journal: [],
             plan: EMPTY_PLAN,
             checkins: [],
             aiMessages: [],
-          }),
+          });
+        },
 
         hydrateCloud: async () => {
           const data = await loadCloud();
@@ -156,6 +178,7 @@ export const useApp = create<State>()(
             } as Profile,
             accounts: data.accounts,
             trades: data.trades,
+            positions: data.positions,
             journal: data.journal,
             plan: data.plan ?? EMPTY_PLAN,
             checkins: data.checkins,
@@ -173,7 +196,36 @@ export const useApp = create<State>()(
           sync(() => cloud.upsertTrades([t]));
         },
         deleteTrade: (id) => {
+          dropShots(get().trades.find((x) => x.id === id)?.shots);
           set((s) => ({ trades: s.trades.filter((x) => x.id !== id) }));
+          sync(() => cloud.deleteTrade(id));
+        },
+
+        upsertPosition: (t) => {
+          set((s) => ({
+            positions: s.positions.some((x) => x.id === t.id)
+              ? s.positions.map((x) => (x.id === t.id ? t : x))
+              : [t, ...s.positions],
+          }));
+          sync(() => cloud.upsertTrades([t]));
+        },
+        activatePosition: (id) => {
+          const p = get().positions.find((x) => x.id === id);
+          if (!p) return;
+          const now = new Date().toISOString();
+          get().upsertPosition({ ...p, stage: "ativo", openedAt: now, closedAt: now });
+        },
+        closePosition: (t) => {
+          const closed: Trade = { ...t, stage: "fechado" };
+          set((s) => ({
+            positions: s.positions.filter((x) => x.id !== t.id),
+            trades: [closed, ...s.trades.filter((x) => x.id !== t.id)],
+          }));
+          sync(() => cloud.upsertTrades([closed]));
+        },
+        deletePosition: (id) => {
+          dropShots(get().positions.find((x) => x.id === id)?.shots);
+          set((s) => ({ positions: s.positions.filter((x) => x.id !== id) }));
           sync(() => cloud.deleteTrade(id));
         },
 
@@ -186,9 +238,12 @@ export const useApp = create<State>()(
           sync(() => cloud.upsertAccount(a));
         },
         deleteAccount: (id) => {
+          const s0 = get();
+          for (const t of [...s0.trades, ...s0.positions]) if (t.accountId === id) dropShots(t.shots);
           set((s) => ({
             accounts: s.accounts.filter((x) => x.id !== id),
             trades: s.trades.filter((t) => t.accountId !== id),
+            positions: s.positions.filter((t) => t.accountId !== id),
             activeAccountId: s.activeAccountId === id ? "all" : s.activeAccountId,
           }));
           sync(() => cloud.deleteAccount(id));
@@ -249,21 +304,25 @@ export const useApp = create<State>()(
         dismissAlert: (key) => set((s) => ({ dismissedAlerts: [...s.dismissedAlerts, key] })),
         setVoiceOpen: (v) => set({ voiceOpen: v }),
         setPaletteOpen: (v) => set({ paletteOpen: v }),
-        openTradeForm: (editId = null) => set({ tradeFormOpen: true, editingTradeId: editId }),
-        closeTradeForm: () => set({ tradeFormOpen: false, editingTradeId: null }),
-        resetAll: () =>
+        openTradeForm: (editId = null, preset = null) => set({ tradeFormOpen: true, editingTradeId: editId, tradeFormPreset: preset }),
+        closeTradeForm: () => set({ tradeFormOpen: false, editingTradeId: null, tradeFormPreset: null }),
+        openViewer: (tradeId) => set({ viewerTradeId: tradeId }),
+        resetAll: () => {
+          if (get().mode === "demo") void clearLocalShots();
           set({
             mode: "demo",
             profile: freshProfile(),
             accounts: [],
             trades: [],
+            positions: [],
             journal: [],
             plan: EMPTY_PLAN,
             checkins: [],
             aiMessages: [],
             activeAccountId: "all",
             dismissedAlerts: [],
-          }),
+          });
+        },
       };
     },
     {
@@ -274,6 +333,7 @@ export const useApp = create<State>()(
         profile: s.profile,
         accounts: s.mode === "demo" ? s.accounts : [],
         trades: s.mode === "demo" ? s.trades : [],
+        positions: s.mode === "demo" ? s.positions : [],
         journal: s.mode === "demo" ? s.journal : [],
         plan: s.plan,
         checkins: s.mode === "demo" ? s.checkins : [],
@@ -292,6 +352,16 @@ export function useScopedTrades() {
   return useMemo(
     () => (active === "all" ? trades : trades.filter((t) => t.accountId === active)),
     [trades, active],
+  );
+}
+
+/** Posições abertas (pendentes e ativas) da conta ativa. */
+export function useScopedPositions() {
+  const positions = useApp((s) => s.positions);
+  const active = useApp((s) => s.activeAccountId);
+  return useMemo(
+    () => (active === "all" ? positions : positions.filter((t) => t.accountId === active)),
+    [positions, active],
   );
 }
 

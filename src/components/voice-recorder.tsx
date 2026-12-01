@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Sparkles, Square, Check } from "lucide-react";
 import { Button, Field, Input, Modal, Scale5, Select, Textarea, Toggle, cn } from "./ui";
 import { useApp } from "@/lib/store";
+import { errorMessage, fetchWithTimeout } from "@/lib/http";
 import { cloud } from "@/lib/repo";
 import { dateTime, money, uid } from "@/lib/format";
 import { statusOf } from "@/lib/metrics";
@@ -132,7 +133,7 @@ export function VoiceRecorder() {
     setTranscript(text);
     setBusy(true);
     try {
-      const res = await fetch("/api/ai/extract", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ transcript: text }) });
+      const res = await fetchWithTimeout("/api/ai/extract", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ transcript: text }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       if (data.engine === "claude") useAiCredit(1);
@@ -145,7 +146,7 @@ export function VoiceRecorder() {
       }
       setStep("rever");
     } catch (err) {
-      toast({ tone: "erro", title: "Não foi possível analisar", body: (err as Error).message });
+      toast({ tone: "erro", title: "Não foi possível analisar", body: errorMessage(err) });
     } finally {
       setBusy(false);
     }

@@ -161,3 +161,21 @@ test("tilt radar só compara trades da mesma conta", () => {
   const next: Trade = { ...trade({ pnl: 50, lots: 5, at: "2026-11-22T10:40:00Z" }), openedAt: "2026-11-22T10:05:00Z" };
   assert.equal(tiltEvents([loss, next], plan).filter((e) => e.type !== "overtrading").length, 0);
 });
+
+test("desempenho: 5000 trades calculam score, tilt, disciplina e violações em < 2 s (sem O(n²))", () => {
+  const many: Trade[] = [];
+  const t0 = Date.UTC(2026, 0, 5);
+  for (let i = 0; i < 5000; i++) {
+    const open = t0 + (i % 400) * 864e5 + (i % 7) * 3_600_000;
+    many.push({
+      ...trade({ pnl: i % 3 === 0 ? -50 : 80, at: new Date(open + 1_800_000).toISOString() }),
+      id: "p" + i,
+    });
+  }
+  const start = performance.now();
+  vaelorScore({ trades: many, plan, accounts: [acc] });
+  tiltEvents(many, plan);
+  whatIfPlan(many, plan, [acc]);
+  for (const t of many) planViolations(t, many, plan, [acc]);
+  assert.ok(performance.now() - start < 2000, `demorou ${Math.round(performance.now() - start)} ms`);
+});

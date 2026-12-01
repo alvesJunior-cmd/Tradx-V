@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Bot, Loader2, Trash2 } from "lucide-react";
 import { useApp, useScopedAccounts, useScopedTrades } from "@/lib/store";
+import { errorMessage, fetchWithTimeout } from "@/lib/http";
 import { buildSnapshot } from "@/lib/ai/context";
 import { creditsFor } from "@/lib/plans";
 import { Button, Glass, cn } from "@/components/ui";
@@ -14,6 +15,8 @@ const SUGGESTIONS = [
   "Em que sessão devia parar de operar?",
   "Como subo o meu Vaelor Score?",
   "Estou a fazer trading de vingança?",
+  "Que estratégia (SMC, S&D, ICT) funciona melhor para mim?",
+  "Explica-me o modelo ICT de Kill Zone",
 ];
 
 export default function AiPage() {
@@ -32,6 +35,18 @@ export default function AiPage() {
   const endRef = useRef<HTMLDivElement>(null);
   const credits = creditsFor(profile.tier);
 
+  // pergunta vinda do Mentor TRADX (/app/ai?q=…): envia uma vez e limpa o URL
+  const askedRef = useRef(false);
+  useEffect(() => {
+    if (askedRef.current) return;
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (!q) return;
+    askedRef.current = true;
+    window.history.replaceState(null, "", "/app/ai");
+    void send(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     // bloco explícito: scrollIntoView pode devolver uma Promise, que o React trataria como cleanup
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -49,7 +64,7 @@ export default function AiPage() {
     setStreaming("");
     const history = [...useApp.getState().aiMessages].slice(-20).map((m) => ({ role: m.role, content: m.content }));
     try {
-      const res = await fetch("/api/ai/chat", {
+      const res = await fetchWithTimeout("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: history, snapshot: buildSnapshot({ trades, accounts, plan, journal }) }),
@@ -70,7 +85,7 @@ export default function AiPage() {
       }
       push({ role: "assistant", content: acc || "Sem resposta." });
     } catch (e) {
-      push({ role: "assistant", content: `⚠️ ${(e as Error).message}` });
+      push({ role: "assistant", content: `⚠️ ${errorMessage(e)}` });
     } finally {
       setStreaming(null);
     }

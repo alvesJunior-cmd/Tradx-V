@@ -1,6 +1,6 @@
 "use client";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cn } from "./ui";
 import { dailyResults, dayKey, monthGrid, WEEKDAYS, type DailyResult } from "@/lib/metrics";
 import { money, monthLabel } from "@/lib/format";
@@ -26,6 +26,12 @@ export function MonthCalendar({
 }) {
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() });
+  // dia escolhido fora do mês visível (ex.: vindo de /app/calendario?dia=…): salta para esse mês
+  useEffect(() => {
+    if (!selected) return;
+    const [y, m] = selected.split("-").map(Number);
+    setYm((cur) => (cur.y === y && cur.m === m - 1 ? cur : { y, m: m - 1 }));
+  }, [selected]);
   const daily = useMemo(() => dailyResults(trades), [trades]);
   const cells = monthGrid(ym.y, ym.m);
   const today = dayKey(now);
@@ -85,7 +91,8 @@ export function MonthCalendar({
               onClick={() => onSelectDay?.(k, d)}
               className={cn(
                 "relative flex flex-col rounded-lg text-left transition outline-none focus-visible:ring-2 focus-visible:ring-n-700",
-                compact ? "aspect-square p-1" : "min-h-20 p-2",
+                // container: o valor do dia escala com a largura real da célula (cqw)
+                compact ? "aspect-square p-1 [container-type:inline-size]" : "min-h-20 p-2",
                 !d && "bg-n-50 text-n-500 hover:bg-n-100",
                 d && isTp && "bg-n-800 text-black hover:brightness-105",
                 d && !isTp && "bg-n-400 text-n-950 hover:brightness-110",
@@ -95,6 +102,12 @@ export function MonthCalendar({
               aria-label={`${k}${d ? `, ${d.status}, ${money(d.pnl, currency)}` : ", sem operações"}`}
             >
               <span className={cn("tnum font-medium", compact ? "text-[11px]" : "text-xs")}>{c.getDate()}</span>
+              {d && compact && (
+                // sem símbolo da moeda: a cor da célula já diz TP/Loss e assim o valor cabe inteiro
+                <span className="tnum mt-auto block truncate font-semibold leading-tight tracking-tight text-[clamp(8px,25cqw,12px)]" title={`${money(d.pnl, currency, { sign: true })} · ${d.trades} trade${d.trades > 1 ? "s" : ""}`}>
+                  {money(d.pnl, currency, { sign: true, short: true, noSymbol: true })}
+                </span>
+              )}
               {d && !compact && (
                 <span className="mt-auto">
                   <span className="tnum block text-[13px] font-semibold leading-tight">{money(d.pnl, currency, { sign: true, compact: true })}</span>

@@ -4,13 +4,15 @@ import { getServerSupabase } from "../supabase/server";
 import { isSupabaseConfigured } from "../supabase/config";
 import { creditsFor } from "../plans";
 import type { PlanTier } from "../types";
+import { knowledgeText } from "../strategies";
 
 export const AI_MODEL = process.env.AI_MODEL || "claude-opus-5-5";
 export const hasClaude = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 
 let client: Anthropic | null = null;
 export function claude() {
-  if (!client) client = new Anthropic();
+  // o padrão do SDK é 10 min × 3 tentativas: tempo demais para um utilizador à espera
+  if (!client) client = new Anthropic({ timeout: 90_000, maxRetries: 1 });
   return client;
 }
 
@@ -28,7 +30,11 @@ Como respondes:
 - Analisas o COMPORTAMENTO do trader (disciplina, risco, psicologia, execução do plano). Não dás recomendações de investimento, sinais, previsões de preço nem dizes para comprar ou vender um ativo.
 - Usa os termos "Take Profit" e "Loss Trade" para o resultado dos trades.
 - Respostas curtas em markdown: no máximo 6 bullets ou 3 parágrafos curtos, salvo se o trader pedir detalhe. Termina com UMA ação concreta e mensurável que o trader pode adicionar ao plano.
-- O Vaelor Score = 0,40 Desempenho + 0,25 Disciplina + 0,20 Gestão de risco + 0,15 Psicologia (0-100).`;
+- O Vaelor Score = 0,40 Desempenho + 0,25 Disciplina + 0,20 Gestão de risco + 0,15 Psicologia (0-100).
+- És também o Mentor TRADX de Smart Money Concepts (SMC), Supply & Demand e ICT. Explicas conceitos com rigor usando a base de conhecimento TRADX, e ligas a teoria aos trades e às estatísticas reais do trader (campos "strategies" e "strategyInsights" do snapshot). Ensinas o método e avalias a execução; nunca dizes onde entrar hoje nem prevês o preço.`;
+
+/** Base de conhecimento SMC / S&D / ICT — estável, por isso fica antes do snapshot e é cacheada. */
+export const KNOWLEDGE_PROMPT = knowledgeText();
 
 // ───────────── Limite de pedidos e créditos ─────────────
 

@@ -68,10 +68,44 @@ export function filterRange<T extends { closedAt: string }>(
   return items.filter((t) => new Date(t.closedAt) >= start);
 }
 
+const ts = (iso: string) => Date.parse(iso);
+
 export function sortByClose(trades: Trade[]): Trade[] {
-  return [...trades].sort(
-    (a, b) => new Date(a.closedAt).getTime() - new Date(b.closedAt).getTime(),
-  );
+  return [...trades].sort((a, b) => ts(a.closedAt) - ts(b.closedAt));
+}
+
+/** Agrupa sem copiar arrays a cada inserção (evita O(n²) com milhares de trades). */
+function groupBy<K>(items: Trade[], key: (t: Trade) => K): Map<K, Trade[]> {
+  const m = new Map<K, Trade[]>();
+  for (const t of items) {
+    const k = key(t);
+    const g = m.get(k);
+    if (g) g.push(t);
+    else m.set(k, [t]);
+  }
+  return m;
+}
+
+/**
+ * Posição de cada trade na ordem de abertura do seu dia (0 = primeiro), para a regra de
+ * overtrading. Calculada uma vez por array e guardada num WeakMap: o store substitui os
+ * arrays em vez de os mutar, por isso a identidade do array serve de chave de cache.
+ */
+const dayRankCache = new WeakMap<Trade[], Map<string, number>>();
+function dayRanks(all: Trade[]): Map<string, number> {
+  const hit = dayRankCache.get(all);
+  if (hit) return hit;
+  const ranks = new Map<string, number>();
+  for (const list of groupBy(all, (t) => dayKey(t.openedAt)).values()) {
+    // mesmo desempate de sempre: ordem de fecho e depois de abertura (sort estável)
+    sortByClose(list)
+      .sort((a, b) => ts(a.openedAt) - ts(b.openedAt))
+      .forEach((t, i) => {
+        if (!ranks.has(t.id)) ranks.set(t.id, i);
+      });
+  }
+  dayRankCache.set(all, ranks);
+  return ranks;
 }
 
 // ───────────────────────── Resultados diários (v_daily_results) ─────────────────────────
@@ -345,10 +379,7 @@ export function planViolations(
   if (!trade.state) v.push({ code: "sem_estado", label: "Sem registo de estado antes do trade" });
   else if (!trade.state.checklistDone)
     v.push({ code: "checklist", label: "Checklist pré-trade não cumprida" });
-  const sameDay = sortByClose(
-    allTrades.filter((t) => dayKey(t.openedAt) === dayKey(trade.openedAt)),
-  ).sort((a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime());
-  const idx = sameDay.findIndex((t) => t.id === trade.id);
+  const idx = dayRanks(allTrades).get(trade.id) ?? -1;
   if (idx >= plan.maxTradesPerDay)
     v.push({
       code: "overtrading",
@@ -369,22 +400,38 @@ export interface TiltEvent {
  * sobretudo com lote maior) e dias de overtrading.
  */
 export function tiltEvents(trades: Trade[], plan: TradingPlan): TiltEvent[] {
-  const byOpen = [...trades].sort(
-    (a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime(),
-  );
+  const byOpen = [...trades].sort((a, b) => ts(a.openedAt) - ts(b.openedAt));
   const events: TiltEvent[] = [];
-  for (let i = 1; i < byOpen.length; i++) {
+  // perdas já vistas (abertas antes), por conta, ordenadas pela hora de fecho
+  const losses = new Map<string, { c: number; t: Trade }[]>();
+  /** primeiro índice com c > x */
+  const upper = (list: { c: number }[], x: number) => {
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (list[mid].c <= x) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  for (let i = 0; i < byOpen.length; i++) {
     const cur = byOpen[i];
-    // perda mais recente fechada antes desta abertura
-    const prevLoss = byOpen
-      .slice(0, i)
-      .filter(
-        (p) =>
-          p.accountId === cur.accountId &&
-          p.pnl < 0 &&
-          new Date(p.closedAt) <= new Date(cur.openedAt),
-      )
-      .sort((a, b) => new Date(b.closedAt).getTime() - new Date(a.closedAt).getTime())[0];
+    const list = losses.get(cur.accountId);
+    let prevLoss: Trade | undefined;
+    if (i > 0 && list?.length) {
+      // perda mais recente fechada antes desta abertura (empate: a primeira registada)
+      let j = upper(list, ts(cur.openedAt)) - 1;
+      if (j >= 0) {
+        while (j > 0 && list[j - 1].c === list[j].c) j--;
+        prevLoss = list[j].t;
+      }
+    }
+    if (cur.pnl < 0) {
+      const item = { c: ts(cur.closedAt), t: cur };
+      if (list) list.splice(upper(list, item.c), 0, item);
+      else losses.set(cur.accountId, [item]);
+    }
     if (!prevLoss) continue;
     const gapMin =
       (new Date(cur.openedAt).getTime() - new Date(prevLoss.closedAt).getTime()) / 60000;
@@ -400,12 +447,7 @@ export function tiltEvents(trades: Trade[], plan: TradingPlan): TiltEvent[] {
       });
     }
   }
-  const perDay = new Map<string, Trade[]>();
-  for (const t of byOpen) {
-    const k = dayKey(t.openedAt);
-    perDay.set(k, [...(perDay.get(k) ?? []), t]);
-  }
-  for (const [day, list] of perDay) {
+  for (const [day, list] of groupBy(byOpen, (t) => dayKey(t.openedAt))) {
     if (list.length > plan.maxTradesPerDay) {
       const extra = list[plan.maxTradesPerDay];
       events.push({
@@ -421,10 +463,11 @@ export function tiltEvents(trades: Trade[], plan: TradingPlan): TiltEvent[] {
 
 /** Dias consecutivos (do mais recente para trás) com todos os trades dentro do plano. */
 export function disciplineStreak(trades: Trade[], plan: TradingPlan, accounts: Account[]): number {
-  const days = [...new Set(trades.map((t) => dayKey(t.closedAt)))].sort().reverse();
+  const byDay = groupBy(trades, (t) => dayKey(t.closedAt));
+  const days = [...byDay.keys()].sort().reverse();
   let streak = 0;
   for (const d of days) {
-    const list = trades.filter((t) => dayKey(t.closedAt) === d);
+    const list = byDay.get(d)!;
     const clean = list.every((t) => planViolations(t, trades, plan, accounts).length === 0);
     if (!clean) break;
     streak++;
@@ -435,7 +478,8 @@ export function disciplineStreak(trades: Trade[], plan: TradingPlan, accounts: A
 /** "E se tivesses seguido o plano?" — resultado só com trades sem violações. */
 export function whatIfPlan(trades: Trade[], plan: TradingPlan, accounts: Account[]) {
   const clean = trades.filter((t) => planViolations(t, trades, plan, accounts).length === 0);
-  const broken = trades.filter((t) => !clean.includes(t));
+  const cleanSet = new Set(clean);
+  const broken = trades.filter((t) => !cleanSet.has(t));
   return {
     actual: round(sum(trades.map((t) => t.pnl))),
     planOnly: round(sum(clean.map((t) => t.pnl))),
@@ -590,6 +634,38 @@ export function vaelorScore(input: {
   };
 }
 
+/**
+ * Vaelor Score diário dos últimos `days` dias: em cada dia, o score da janela de 30 dias
+ * que termina nesse dia (a mesma regra do dashboard). null = sem trades nessa janela.
+ */
+export function scoreHistory(input: {
+  trades: Trade[];
+  allTrades?: Trade[];
+  plan: TradingPlan;
+  accounts: Account[];
+  days?: number;
+  now?: Date;
+}): { date: string; score: number | null }[] {
+  const days = input.days ?? 14;
+  const now = input.now ?? new Date();
+  const times = input.trades.map((t) => ({ t, c: ts(t.closedAt) }));
+  const out: { date: string; score: number | null }[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const end = new Date(now);
+    end.setDate(end.getDate() - i);
+    end.setHours(23, 59, 59, 999);
+    const start = new Date(end);
+    start.setDate(start.getDate() - 29);
+    start.setHours(0, 0, 0, 0);
+    const win = times.filter((x) => x.c >= start.getTime() && x.c <= end.getTime()).map((x) => x.t);
+    out.push({
+      date: dayKey(end),
+      score: win.length ? vaelorScore({ trades: win, allTrades: input.allTrades, plan: input.plan, accounts: input.accounts, now: end }).score : null,
+    });
+  }
+  return out;
+}
+
 // ───────────────────────── Análises (quebras) ─────────────────────────
 
 export interface Breakdown {
@@ -601,13 +677,9 @@ export interface Breakdown {
 }
 
 export function breakdown(trades: Trade[], keyFn: (t: Trade) => string | null): Breakdown[] {
-  const groups = new Map<string, Trade[]>();
-  for (const t of trades) {
-    const k = keyFn(t);
-    if (k === null) continue;
-    groups.set(k, [...(groups.get(k) ?? []), t]);
-  }
-  return [...groups.entries()].map(([key, list]) => {
+  const groups = groupBy(trades, keyFn);
+  groups.delete(null);
+  return [...(groups as Map<string, Trade[]>).entries()].map(([key, list]) => {
     const rs = list.filter((t) => t.risk > 0).map(rMultiple);
     return {
       key,

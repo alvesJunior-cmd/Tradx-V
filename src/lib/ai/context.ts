@@ -14,6 +14,8 @@ import {
   whatIfPlan,
 } from "../metrics";
 import type { Account, JournalEntry, Trade, TradingPlan } from "../types";
+import { strategyInsights, strategyStats } from "../strategy-insights";
+import { conceptsOf, strategyOf } from "../strategies";
 
 export interface TraderSnapshot {
   generatedAt: string;
@@ -41,8 +43,13 @@ export interface TraderSnapshot {
     emotion?: number;
     checklist?: boolean;
     tags: string[];
+    strategy?: string;
+    concepts?: string[];
   }[];
   journal: { date: string; mistake: string | null; emotion: string | null; lesson: string | null }[];
+  /** Mentor TRADX: desempenho por estratégia (SMC / S&D / ICT) e conceito, 90 dias. */
+  strategies: ReturnType<typeof strategyStats>;
+  strategyInsights: { title: string; body: string; tone: string }[];
 }
 
 export function buildSnapshot(input: {
@@ -94,7 +101,11 @@ export function buildSnapshot(input: {
       emotion: t.state?.emotion,
       checklist: t.state?.checklistDone,
       tags: t.tags,
+      strategy: strategyOf(t) ?? undefined,
+      concepts: conceptsOf(t),
     })),
+    strategies: strategyStats(filterRange(trades, "90D")),
+    strategyInsights: strategyInsights(filterRange(trades, "90D")).slice(0, 8).map(({ title, body, tone }) => ({ title, body, tone })),
     journal: journal.slice(0, 15).map((j) => ({
       date: j.createdAt,
       mistake: j.mistake,

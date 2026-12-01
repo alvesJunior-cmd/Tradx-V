@@ -1,6 +1,6 @@
 import { z } from "zod";
 import Anthropic from "@anthropic-ai/sdk";
-import { AI_MODEL, FALLBACK, SYSTEM_PROMPT, claude, gateAiRequest, hasClaude } from "@/lib/ai/claude";
+import { AI_MODEL, FALLBACK, KNOWLEDGE_PROMPT, SYSTEM_PROMPT, claude, gateAiRequest, hasClaude } from "@/lib/ai/claude";
 import { localChat } from "@/lib/ai/local";
 import type { TraderSnapshot } from "@/lib/ai/context";
 
@@ -40,6 +40,7 @@ export async function POST(req: Request) {
     output_config: { effort: "medium" },
     system: [
       { type: "text", text: SYSTEM_PROMPT },
+      { type: "text", text: KNOWLEDGE_PROMPT, cache_control: { type: "ephemeral" } },
       { type: "text", text: `Snapshot de métricas do trader (JSON):\n${json}`, cache_control: { type: "ephemeral" } },
     ],
     messages,
