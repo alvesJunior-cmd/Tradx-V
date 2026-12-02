@@ -65,7 +65,7 @@ function PropAlerts() {
         body: `Restam ${money(Math.min(x.s.dailyRemaining, x.s.maxRemaining), x.a.currency)} até violar a regra.`,
       });
       if (typeof Notification !== "undefined" && Notification.permission === "granted")
-        new Notification("TRADX VAELOR — alerta de risco", { body: `${x.a.name}: ${pct(Math.max(x.s.dailyUsage, x.s.maxUsage), 0)} do limite de drawdown`, icon: "/icon.svg" });
+        new Notification("TRADX VAELOR — alerta de risco", { body: `${x.a.name}: ${pct(Math.max(x.s.dailyUsage, x.s.maxUsage), 0)} do limite de drawdown`, icon: "/icon.svg?v=3" });
     }
   }, [visible, toast]);
 

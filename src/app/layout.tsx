@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     "Regista operações por voz, mede a tua disciplina com o Vaelor Score e protege a tua conta de prop firm. Em português, com pagamentos locais.",
   applicationName: "TRADX VAELOR",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  icons: { icon: "/icon.svg?v=3", apple: "/icon.svg?v=3" },
   appleWebApp: { capable: true, title: "Vaelor", statusBarStyle: "black-translucent" },
 };
 

@@ -33,8 +33,14 @@ export async function POST(req: Request) {
 
   const key = process.env.STRIPE_SECRET_KEY;
   const price = PRICE_ENV[tier];
-  // Modo demo: sem Stripe, o cliente ativa o plano localmente.
-  if (!key || !price || !isSupabaseConfigured) return NextResponse.json({ demo: true, tier });
+  // Modo demo (sem Supabase): o cliente ativa o plano localmente, só para explorar.
+  if (!isSupabaseConfigured) return NextResponse.json({ demo: true, tier });
+  // Produção sem Stripe configurado: nunca "ativar" um plano que não foi pago.
+  if (!key || !price)
+    return NextResponse.json(
+      { error: "Os pagamentos ainda não estão ativos. Durante o lançamento, o trial dá acesso a tudo — avisamos quando abrirem." },
+      { status: 503 },
+    );
 
   const user = await getServerUser();
   if (!user) return NextResponse.json({ error: "Entra na tua conta para subscrever." }, { status: 401 });

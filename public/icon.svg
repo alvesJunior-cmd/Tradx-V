@@ -1,45 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- TRADX VAELOR — T isométrico em faixas (desenho original). -->
   <defs>
-    <!-- um só metal contínuo em toda a letra (userSpaceOnUse): luz em cima, reflexo escuro, retorno de luz -->
-    <linearGradient id="chrome" gradientUnits="userSpaceOnUse" x1="0" y1="104" x2="0" y2="392">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="0.24" stop-color="#E9E9E9"/>
-      <stop offset="0.46" stop-color="#B8B8B8"/>
-      <stop offset="0.53" stop-color="#8A8A8A"/>
-      <stop offset="0.61" stop-color="#DADADA"/>
-      <stop offset="0.86" stop-color="#F1F1F1"/>
-      <stop offset="1" stop-color="#9E9E9E"/>
-    </linearGradient>
-    <!-- sombreado lateral leve para dar volume sem parecer um tubo -->
-    <linearGradient id="side" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#000" stop-opacity=".28"/>
-      <stop offset="0.18" stop-color="#000" stop-opacity="0"/>
-      <stop offset="0.82" stop-color="#000" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000" stop-opacity=".28"/>
-    </linearGradient>
-    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".9"/>
-      <stop offset="1" stop-color="#3A3A3A" stop-opacity=".9"/>
-    </linearGradient>
     <radialGradient id="bg" cx=".5" cy=".3" r=".8">
-      <stop offset="0" stop-color="#1E1E1E"/>
-      <stop offset="1" stop-color="#000"/>
+      <stop offset="0" stop-color="#1F1F1F"/>
+      <stop offset="1" stop-color="#050505"/>
     </radialGradient>
+    <!-- faixas da barra: branco com leve brilho metálico -->
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#D9D9D9"/>
+      <stop offset="0.45" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#EDEDED"/>
+    </linearGradient>
+    <!-- haste: da luz (em cima, junto à barra) para prata (em baixo) -->
+    <linearGradient id="stem" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9E9E9E"/>
+      <stop offset="0.18" stop-color="#F2F2F2"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
     <radialGradient id="glow" cx=".5" cy=".5" r=".5">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".14"/>
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".10"/>
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <rect x="6" y="6" width="500" height="500" rx="106" fill="none" stroke="#fff" stroke-opacity=".09" stroke-width="4"/>
-  <ellipse cx="256" cy="236" rx="200" ry="170" fill="url(#glow)"/>
+  <rect x="6" y="6" width="500" height="500" rx="106" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="4"/>
+  <ellipse cx="256" cy="250" rx="190" ry="170" fill="url(#glow)"/>
 
-  <!-- T: barra + haste numa só forma; a haste é o corpo de um candle -->
-  <path d="M112 104h288v80H300v208h-88V184H112z" fill="url(#chrome)" stroke="url(#edge)" stroke-width="3" stroke-linejoin="round"/>
-  <rect x="212" y="184" width="88" height="208" fill="url(#side)"/>
-  <!-- pavio curto do candle -->
-  <rect x="249" y="392" width="14" height="30" rx="7" fill="#BDBDBD" opacity=".85"/>
-  <!-- reflexos especulares nas arestas superiores -->
-  <path d="M120 110h272" stroke="#fff" stroke-opacity=".85" stroke-width="3" stroke-linecap="round"/>
-  <path d="M218 190v196" stroke="#fff" stroke-opacity=".25" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- barra do T: três faixas paralelas em perspetiva (sobem para a direita, inclinação 1:3) -->
+  <g fill="url(#bar)">
+    <path d="M130 180 L380 97 L380 115 L130 198 Z"/>
+    <path d="M146 208 L396 125 L396 143 L146 226 Z"/>
+    <path d="M162 236 L412 153 L412 171 L162 254 Z"/>
+  </g>
+
+  <!-- haste: três faixas verticais; o topo acompanha a barra e a base é cortada na mesma inclinação -->
+  <g fill="url(#stem)">
+    <path d="M226 240.7 L246 234 L246 369.3 L226 376 Z"/>
+    <path d="M254 231.3 L274 224.7 L274 389.3 L254 396 Z"/>
+    <path d="M282 222 L302 215.3 L302 409.3 L282 416 Z"/>
+  </g>
 </svg>

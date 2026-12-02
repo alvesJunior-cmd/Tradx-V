@@ -116,7 +116,7 @@ export function localInsight(s: TraderSnapshot): string {
 
 // ───────── Mentor TRADX (SMC / S&D / ICT) sem API ─────────
 
-const rTxt = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}R`;
+const rTxt = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2).replace(".", ",")}R`;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const has = (text: string, w: string) => new RegExp(`(^|[^a-z0-9])${escapeRe(w)}($|[^a-z0-9])`).test(text);
 const NL = "\n";
@@ -221,4 +221,131 @@ export function localChat(question: string, s: TraderSnapshot): string {
       : "Não detetei sinais de trading de vingança nos últimos 30 dias. Bom trabalho.";
   }
   return localInsight(s) + "\n\n_Motor local ativo — configura a ANTHROPIC_API_KEY para respostas completas da Vaelor AI._";
+}
+
+// ───────── Insight com foco rotativo (atualização automática do cartão) ─────────
+
+export const INSIGHT_FOCUSES = [
+  { id: "resumo", label: "Resumo" },
+  { id: "estrategia", label: "Estratégias" },
+  { id: "psicologia", label: "Psicologia" },
+  { id: "risco", label: "Risco" },
+  { id: "desempenho", label: "Desempenho" },
+] as const;
+export type InsightFocus = (typeof INSIGHT_FOCUSES)[number]["id"];
+
+const usd = (v: number) => money(v, "USD", { sign: true });
+
+function strategyFocus(s: TraderSnapshot): string {
+  const st = s.strategies ?? [];
+  if (!st.length)
+    return [
+      "**Estratégias:** ainda não há trades marcados com SMC, Supply & Demand ou ICT, por isso não sei qual método funciona para ti.",
+      "",
+      "**Ação para esta semana:** marca a estratégia e os conceitos em cada trade que registares.",
+    ].join(NL);
+  const ranked = [...st].sort((a, b) => b.expR - a.expR);
+  const best = ranked[0];
+  const worst = ranked[ranked.length - 1];
+  const lines = [
+    `**Estratégias (90 dias):** ${ranked.map((x) => `${x.short} ${rTxt(x.expR)} em ${x.trades} trades`).join(" · ")}.`,
+  ];
+  for (const i of (s.strategyInsights ?? []).slice(0, 2)) lines.push("", `**${i.title}.** ${i.body}`);
+  const gatilho = [...best.concepts].filter((c) => c.trades >= 5).sort((a, b) => b.expR - a.expR)[0];
+  const action =
+    worst !== best && worst.expR < 0 && worst.trades >= 5
+      ? `reduz o lote para metade em ${worst.short} até a expectativa voltar a positiva; mantém o tamanho normal em ${best.short}.`
+      : gatilho
+        ? `em ${best.short}, só entras com ${gatilho.label} confirmado (${rTxt(gatilho.expR)} por trade quando o tens).`
+        : `segue o modelo de entrada ${best.short} do Mentor passo a passo e marca os conceitos em cada trade.`;
+  lines.push("", `**Ação para esta semana:** ${action}`);
+  return lines.join(NL);
+}
+
+function psychologyFocus(s: TraderSnapshot): string {
+  const lines: string[] = [];
+  const low = s.byEmotion.filter((b) => /Emoção [12]$/.test(b.key));
+  const high = s.byEmotion.filter((b) => /Emoção [45]$/.test(b.key));
+  const agg = (l: typeof low) => {
+    const n = l.reduce((a, b) => a + b.trades, 0);
+    return { n, wr: n ? l.reduce((a, b) => a + b.winRate * b.trades, 0) / n : 0, pnl: l.reduce((a, b) => a + b.pnl, 0) };
+  };
+  const lo = agg(low);
+  const hi = agg(high);
+  lines.push(`**Psychology Score: ${s.score.P}/100.** ${s.tilt.length ? `${s.tilt.length} sinal(is) de tilt nos últimos 30 dias.` : "Sem sinais de tilt nos últimos 30 dias."}`);
+  if (lo.n >= 3 && hi.n >= 3)
+    lines.push("", `**Emoção vs. resultado:** com emoção 1-2 acertas ${pct(lo.wr, 0)} (${usd(lo.pnl)} em ${lo.n} trades); com 4-5 acertas ${pct(hi.wr, 0)} (${usd(hi.pnl)}).`);
+  if (s.tilt[0]) lines.push("", `**Exemplo:** ${s.tilt[0].description}.`);
+  const mistakes = s.journal.map((j) => j.mistake).filter(Boolean) as string[];
+  if (mistakes.length) {
+    const top = Object.entries(mistakes.reduce<Record<string, number>>((a, m) => ((a[m] = (a[m] ?? 0) + 1), a), {})).sort((a, b) => b[1] - a[1])[0];
+    lines.push("", `**Erro que mais repetes no diário:** ${top[0]} (${top[1]}x).`);
+  }
+  const action = s.tilt.length
+    ? "depois de cada Loss Trade, pausa obrigatória de 30 minutos antes da próxima entrada."
+    : lo.n >= 3 && hi.n >= 3 && lo.wr < hi.wr - 0.1
+      ? "se o check-in der emoção 2 ou menos, não operas nesse dia."
+      : "faz o check-in de emoção, foco e confiança antes da primeira entrada de cada dia.";
+  lines.push("", `**Ação para esta semana:** ${action}`);
+  return lines.join(NL);
+}
+
+function riskFocus(s: TraderSnapshot): string {
+  const d = s.score.details;
+  const lines = [
+    `**Gestão de risco: ${s.score.R}/100.** Risco dentro do limite em ${pct(d.riskAdherence, 0)} dos trades; drawdown a ${pct(d.drawdownUsage, 0)} do limite.`,
+  ];
+  const hot = s.prop.filter((p) => p.level !== "ok");
+  if (hot.length) lines.push("", `**Prop firm:** ${hot.map((p) => `${p.account} em "${p.level}" (${pct(Math.max(p.dailyUsage, p.maxUsage), 0)} do limite)`).join("; ")}.`);
+  const overRisk = s.recentTrades.filter((t) => t.violations.some((v) => /Risco de/.test(v)));
+  if (overRisk.length) lines.push("", `**Trades com risco acima do plano:** ${overRisk.length} dos últimos ${s.recentTrades.length}, ex.: ${overRisk[0].ref} (${usd(overRisk[0].pnl)}).`);
+  if (s.whatIf.brokenCount) lines.push("", `**Fora do plano:** ${s.whatIf.brokenCount} trades deram ${usd(s.whatIf.brokenPnl)}.`);
+  const action = hot.length
+    ? `hoje reduz o lote para metade em ${hot[0].account} e para ao primeiro Loss Trade.`
+    : overRisk.length
+      ? `calcula o lote antes de cada entrada para arriscar no máximo ${s.plan.maxRiskPerTradePct}% do saldo.`
+      : `mantém o risco em ${s.plan.maxRiskPerTradePct}% por trade e no máximo ${s.plan.maxTradesPerDay} trades por dia.`;
+  lines.push("", `**Ação para esta semana:** ${action}`);
+  return lines.join(NL);
+}
+
+function performanceFocus(s: TraderSnapshot): string {
+  const k30 = s.kpis30;
+  const k7 = s.kpis7;
+  const lines = [
+    `**Desempenho: ${s.score.D}/100.** 30 dias: acerto ${pct(k30.winRate, 0)}, ${num(k30.expectancyR)}R por trade, ${usd(k30.netPnl)}.`,
+  ];
+  if (k7.trades >= 3) {
+    const trend = k7.expectancyR - k30.expectancyR;
+    lines.push("", `**Últimos 7 dias:** ${k7.trades} trades, acerto ${pct(k7.winRate, 0)}, ${num(k7.expectancyR)}R por trade — ${Math.abs(trend) < 0.1 ? "estável face ao mês" : trend > 0 ? "a melhorar face ao mês" : "pior do que a média do mês"}.`);
+  }
+  const sym = [...s.bySymbol].sort((a, b) => a.pnl - b.pnl);
+  const ses = [...s.bySession].sort((a, b) => b.pnl - a.pnl);
+  if (sym.length > 1) lines.push("", `**Ativos:** o melhor é ${sym[sym.length - 1].key} (${usd(sym[sym.length - 1].pnl)}); o que mais custa é ${sym[0].key} (${usd(sym[0].pnl)}).`);
+  if (ses.length > 1) lines.push("", `**Sessões:** ${ses[0].key} é a mais rentável (${usd(ses[0].pnl)}); ${ses[ses.length - 1].key} a mais fraca (${usd(ses[ses.length - 1].pnl)}).`);
+  const action =
+    sym.length > 1 && sym[0].pnl < 0
+      ? `esta semana não operas ${sym[0].key}; concentra-te em ${sym[sym.length - 1].key}.`
+      : ses.length > 1 && ses[ses.length - 1].pnl < 0
+        ? `não abres trades na sessão ${ses[ses.length - 1].key}.`
+        : "mantém o processo e regista a nota de voz depois de cada trade.";
+  lines.push("", `**Ação para esta semana:** ${action}`);
+  return lines.join(NL);
+}
+
+/** Insight do motor local para um foco. Sempre termina com uma ação mensurável. */
+export function localFocusInsight(s: TraderSnapshot, focus: InsightFocus): string {
+  if (s.kpis30.trades === 0) return localInsight(s);
+  switch (focus) {
+    case "estrategia":
+      return strategyFocus(s);
+    case "psicologia":
+      return psychologyFocus(s);
+    case "risco":
+      return riskFocus(s);
+    case "desempenho":
+      return performanceFocus(s);
+    default:
+      return localInsight(s);
+  }
 }

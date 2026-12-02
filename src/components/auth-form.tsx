@@ -7,6 +7,7 @@ import { useApp } from "@/lib/store";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getSupabase } from "@/lib/supabase/client";
 import { Button, Field, Glass, Input } from "./ui";
+import { LogoMark } from "./logo";
 
 function Inner({ mode }: { mode: "entrar" | "registar" }) {
   const router = useRouter();
@@ -74,11 +75,10 @@ function Inner({ mode }: { mode: "entrar" | "registar" }) {
     <div className="bg-grid relative flex min-h-dvh items-center justify-center px-4 py-10">
       <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/4 h-96 w-96 -translate-x-1/2 rounded-full bg-n-700/10 blur-3xl" />
       <div className="w-full max-w-md">
-        {/* só o wordmark TRADX, centrado (o tracking à direita é compensado com padding à esquerda) */}
-        <Link href="/" aria-label="TRADX VAELOR — página inicial" className="mb-8 block text-center">
-          <span className="text-chrome inline-block pl-[0.34em] text-5xl font-semibold tracking-[0.34em] drop-shadow-[0_0_24px_rgba(229,229,229,0.18)] sm:text-6xl">
-            TRADX
-          </span>
+        {/* marca centrada: o T oficial e o wordmark TRADX (o tracking à direita é compensado com padding à esquerda) */}
+        <Link href="/" aria-label="TRADX VAELOR — página inicial" className="mb-8 flex flex-col items-center gap-4 text-center">
+          <LogoMark size={84} className="rounded-[22px] drop-shadow-[0_0_30px_rgba(229,229,229,0.16)]" />
+          <span className="text-chrome inline-block pl-[0.34em] text-4xl font-semibold tracking-[0.34em] sm:text-5xl">TRADX</span>
         </Link>
         <Glass glow className="p-7">
           <h1 className="text-xl font-semibold text-n-950">{mode === "entrar" ? "Entrar" : "Criar conta"}</h1>

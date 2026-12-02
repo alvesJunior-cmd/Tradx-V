@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Flame, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { cn } from "./ui";
+import { LiveCandles } from "./live-candles";
 import { pct } from "@/lib/format";
 
 const ZONES = [
@@ -55,8 +56,14 @@ export function Trend({ history }: { history: { date: string; score: number | nu
   const id = useId().replace(/:/g, "");
   const pts = history.map((h, i) => ({ i, v: h.score, date: h.date })).filter((p): p is { i: number; v: number; date: string } => p.v !== null);
   const [hover, setHover] = useState<number | null>(null);
-  if (pts.length < 2)
-    return <div className="flex h-full items-center justify-center text-[11px] text-n-500">A tendência aparece com mais dias de trades.</div>;
+  // com 1-2 dias a "curva" virava um bloco: mostra-se uma mensagem até haver 3 dias com trades
+  if (pts.length < 3)
+    return (
+      <div className="flex h-full items-end justify-end pb-1 text-right text-[11px] leading-snug text-n-500">
+        A tendência do score aparece
+        <br />a partir de 3 dias com trades ({pts.length}/3).
+      </div>
+    );
 
   const W = 320;
   const H = 96;
@@ -118,7 +125,8 @@ export function Trend({ history }: { history: { date: string; score: number | nu
             <line x1={0} x2={W} y1={y(t)} y2={y(t)} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
           </g>
         ))}
-        <path d={area} fill={`url(#a${id})`} className="animate-fade-up" />
+        {/* preenchimento ténue: os candles de fundo já dão a leitura de gráfico */}
+        {pts.length >= 5 && <path d={area} fill={`url(#a${id})`} opacity={0.35} className="animate-fade-up" />}
         {/* brilho por baixo da linha */}
         <path d={d} fill="none" stroke="#fafafa" strokeOpacity="0.35" strokeWidth="4" filter={`url(#g${id})`} vectorEffect="non-scaling-stroke" />
         <path d={d} pathLength={1} fill="none" stroke={`url(#l${id})`} strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="vs-draw" />
@@ -271,7 +279,10 @@ export function ScorePanel(p: ScorePanelProps) {
         </div>
 
         <div className="relative mt-4 grid items-end gap-4 sm:grid-cols-[auto_1fr]">
-          <div>
+          {/* candles vivos presos a este bloco (número + tendência): nunca invadem o medidor,
+              seja qual for a largura do painel; ocupam a largura toda do cartão (-inset-x = padding) */}
+          <LiveCandles className="absolute -left-5 -top-3 h-[calc(100%+1rem)] w-[calc(100%+2.5rem)] sm:-left-6 sm:w-[calc(100%+3rem)]" opacity={0.18} />
+          <div className="relative">
             <div className="flex items-end gap-1.5">
               <span className="tnum text-chrome text-7xl font-semibold leading-none tracking-tighter sm:text-[84px]">{Math.round(shown)}</span>
               <span className="mb-2 text-sm text-n-500">/100</span>
@@ -283,7 +294,7 @@ export function ScorePanel(p: ScorePanelProps) {
               </span>
             )}
           </div>
-          <div className="h-24 min-w-0">
+          <div className="relative h-24 min-w-0">
             <Trend history={p.history} />
             <p className="sr-only">Tendência do Vaelor Score nos últimos {p.history.length} dias</p>
           </div>

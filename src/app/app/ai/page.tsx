@@ -4,6 +4,7 @@ import { ArrowUp, Bot, Loader2, Trash2 } from "lucide-react";
 import { useApp, useScopedAccounts, useScopedTrades } from "@/lib/store";
 import { errorMessage, fetchWithTimeout } from "@/lib/http";
 import { buildSnapshot } from "@/lib/ai/context";
+import { useAiStatus } from "@/components/ai-insight";
 import { creditsFor } from "@/lib/plans";
 import { Button, Glass, cn } from "@/components/ui";
 import { Markdown } from "@/components/markdown";
@@ -34,6 +35,7 @@ export default function AiPage() {
   const [streaming, setStreaming] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const credits = creditsFor(profile.tier);
+  const aiStatus = useAiStatus();
 
   // pergunta vinda do Mentor TRADX (/app/ai?q=…): envia uma vez e limpa o URL
   const askedRef = useRef(false);
@@ -98,6 +100,12 @@ export default function AiPage() {
         subtitle={`Coach de performance com base nos teus dados · ${Math.max(0, credits - profile.aiCreditsUsed)} créditos este mês`}
         action={messages.length > 0 && <Button variant="ghost" size="sm" onClick={clear}><Trash2 size={14} /> Limpar</Button>}
       />
+      {aiStatus === false && (
+        <p className="mt-3 rounded-xl border border-n-300 bg-n-50 px-3 py-2 text-xs text-n-600">
+          <b className="text-n-900">Motor local ativo:</b> responde com os teus números e com a base de conhecimento SMC, Supply & Demand e ICT.
+          Para a conversa completa com o Claude, falta configurar a chave da Anthropic (ANTHROPIC_API_KEY) no servidor.
+        </p>
+      )}
       <div className="mt-4 flex-1 space-y-4 overflow-y-auto pr-1">
         {messages.length === 0 && streaming === null && (
           <Glass glow className="mx-auto mt-6 max-w-xl text-center">

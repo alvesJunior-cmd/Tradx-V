@@ -119,3 +119,17 @@ test("demo tem trades com estratégia e o mentor gera insights", () => {
   assert.ok(tagged.length > d.trades.length * 0.8);
   assert.ok(strategyInsights(d.trades).length > 0);
 });
+
+test("insight com foco: cada foco usa os dados certos e termina numa ação para o plano", async () => {
+  const { buildSnapshot } = await import("../src/lib/ai/context.ts");
+  const { localFocusInsight, INSIGHT_FOCUSES } = await import("../src/lib/ai/local.ts");
+  const d = buildDemo(new Date());
+  const snap = buildSnapshot({ trades: d.trades, accounts: d.accounts, plan: d.plan, journal: d.journal });
+  const texts = INSIGHT_FOCUSES.map((f) => localFocusInsight(snap, f.id));
+  for (const [i, t] of texts.entries()) assert.match(t, /\*\*Ação para esta semana:\*\* .{10,}/, INSIGHT_FOCUSES[i].id);
+  assert.equal(new Set(texts).size, texts.length, "os cinco focos dão textos diferentes");
+  assert.match(texts[1], /SMC|S&D|ICT/);
+  assert.match(texts[2], /Psychology Score/);
+  assert.match(texts[3], /Gestão de risco/);
+  assert.match(texts[4], /Desempenho/);
+});

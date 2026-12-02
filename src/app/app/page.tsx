@@ -79,34 +79,70 @@ function TodayPlan() {
   const riskOk = !worst || worst.level === "ok" || worst.level === "aviso";
   const ready = allChecked && stateOk && tradesOk && riskOk;
 
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const update = (patch: Partial<DailyCheckin>) => {
     const next = { ...c, ...patch };
     setC(next);
     saveCheckin(next);
+    setSavedAt(Date.now()); // confirmação visível de que o check-in mudou e foi guardado
   };
+  const doneCount = plan.checklist.filter((i) => c.checked.includes(i.id)).length;
 
   return (
     <Card>
-      <CardHeader title="Plano de hoje" subtitle="Check-in antes de operar" icon={<Target size={16} />} />
+      <CardHeader
+        title="Plano de hoje"
+        subtitle="Check-in antes de operar"
+        icon={<Target size={16} />}
+        action={
+          savedAt ? (
+            <span key={savedAt} className="animate-fade-up inline-flex items-center gap-1 rounded-full border border-n-300 px-2 py-0.5 text-[11px] text-n-700" role="status">
+              <CheckCircle2 size={12} /> Guardado às {new Date(savedAt).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}
+            </span>
+          ) : existing ? (
+            <span className="text-[11px] text-n-500">Check-in de hoje feito</span>
+          ) : null
+        }
+      />
       <div className="space-y-3">
-        <Scale5 label="Emoção" value={c.emotion} onChange={(v) => update({ emotion: v })} low="" high="" />
-        <Scale5 label="Foco" value={c.focus} onChange={(v) => update({ focus: v })} low="" high="" />
-        <Scale5 label="Confiança" value={c.confidence} onChange={(v) => update({ confidence: v })} low="" high="" />
+        <Scale5 label="Emoção" value={c.emotion} onChange={(v) => update({ emotion: v })} />
+        <Scale5 label="Foco" value={c.focus} onChange={(v) => update({ focus: v })} />
+        <Scale5 label="Confiança" value={c.confidence} onChange={(v) => update({ confidence: v })} />
       </div>
-      <div className="mt-4 space-y-1.5">
-        {plan.checklist.map((item) => {
-          const on = c.checked.includes(item.id);
-          return (
-            <button key={item.id} onClick={() => update({ checked: on ? c.checked.filter((x) => x !== item.id) : [...c.checked, item.id] })} className="flex w-full items-start gap-2.5 rounded-lg px-1 py-1 text-left text-sm text-n-700 hover:bg-n-100">
-              <span className={cn("mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px]", on ? "border-n-800 bg-n-800 text-black" : "border-n-400")}>{on && "✓"}</span>
-              <span className={on ? "text-n-900" : ""}>{item.label}</span>
-            </button>
-          );
-        })}
-        {!plan.checklist.length && <Link href="/app/plano" className="text-sm text-n-600 underline">Define a tua checklist →</Link>}
+      <div className="mt-5">
+        {plan.checklist.length > 0 && (
+          <div className="mb-2 flex items-center gap-3">
+            <span className="text-xs font-medium text-n-600">Checklist</span>
+            <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full rounded-full bg-gradient-to-r from-n-500 to-n-950 transition-[width] duration-500 ease-out" style={{ width: `${(doneCount / plan.checklist.length) * 100}%` }} />
+            </div>
+            <span className="tnum text-xs text-n-700">{doneCount}/{plan.checklist.length}</span>
+          </div>
+        )}
+        <div className="space-y-1">
+          {plan.checklist.map((item) => {
+            const on = c.checked.includes(item.id);
+            return (
+              <button
+                key={item.id}
+                onClick={() => update({ checked: on ? c.checked.filter((x) => x !== item.id) : [...c.checked, item.id] })}
+                aria-pressed={on}
+                className={cn("flex w-full items-start gap-2.5 rounded-lg px-1.5 py-1.5 text-left text-sm transition-colors", on ? "bg-white/[0.04] text-n-900" : "text-n-700 hover:bg-n-100")}
+              >
+                <span className={cn("mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-all duration-200", on ? "scale-100 border-n-800 bg-n-800 text-black" : "border-n-400")}>
+                  {on && <span key="v" className="animate-scale-pop text-[10px] font-bold">✓</span>}
+                </span>
+                <span className="transition-colors">{item.label}</span>
+              </button>
+            );
+          })}
+          {!plan.checklist.length && <Link href="/app/plano" className="text-sm text-n-600 underline">Define a tua checklist →</Link>}
+        </div>
       </div>
-      <div className={cn("mt-4 flex items-start gap-3 rounded-xl border p-3", ready ? "border-n-600 bg-n-100" : "border-n-300 bg-n-50")}>
-        {ready ? <CheckCircle2 size={18} className="mt-0.5 text-n-950" /> : <XCircle size={18} className="mt-0.5 text-n-500" />}
+      <div className={cn("mt-4 flex items-start gap-3 rounded-xl border p-3 transition-colors duration-500", ready ? "border-n-600 bg-n-100" : "border-n-300 bg-n-50")}>
+        <span key={String(ready)} className="animate-scale-pop mt-0.5">
+          {ready ? <CheckCircle2 size={18} className="text-n-950" /> : <XCircle size={18} className="text-n-500" />}
+        </span>
         <div className="text-sm">
           <p className="font-medium text-n-950">{ready ? "Pronto para operar" : "Ainda não estás pronto"}</p>
           <p className="mt-0.5 text-xs text-n-500">
