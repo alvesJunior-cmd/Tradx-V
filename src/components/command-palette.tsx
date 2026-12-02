@@ -49,7 +49,7 @@ export function CommandPalette() {
     const base: Cmd[] = [
       { id: "voz", label: "Gravar nota de voz", hint: "Diário", run: () => setVoiceOpen(true) },
       { id: "trade", label: "Registar trade manual", hint: "Diário", run: () => openTradeForm(null) },
-      { id: "csv", label: "Importar CSV da corretora", hint: "Importação", run: go("/app/importar") },
+      { id: "csv", label: "Importar trades (CSV, HTML ou PDF)", hint: "Importação", run: go("/app/importar") },
       ...NAV.map((n) => ({ id: n.href, label: `Ir para ${n.label}`, hint: "Navegação", run: go(n.href) })),
       { id: "def", label: "Plano e subscrição", hint: "Definições", run: go("/app/definicoes") },
     ];

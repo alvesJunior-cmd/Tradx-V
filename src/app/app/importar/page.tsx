@@ -1,9 +1,21 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { FileUp, Download, CheckCircle2 } from "lucide-react";
+import { FileUp, Download, CheckCircle2, Loader2 } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { CSV_TEMPLATE, parseTradesCsv, type ImportResult } from "@/lib/csv";
+import { tableToTrades } from "@/lib/statement";
+import { htmlToRows, pdfToRows, readText } from "@/lib/statement-browser";
+
+type Format = "csv" | "html" | "pdf";
+const MAX_MB: Record<Format, number> = { csv: 5, html: 10, pdf: 20 };
+function formatOf(f: File): Format | null {
+  const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "pdf" || f.type === "application/pdf") return "pdf";
+  if (ext === "htm" || ext === "html" || f.type === "text/html") return "html";
+  if (ext === "csv" || ext === "txt" || f.type === "text/csv") return "csv";
+  return null;
+}
 import { money, dateTime } from "@/lib/format";
 import { statusOf } from "@/lib/metrics";
 import { Button, Card, CardHeader, Empty, Field, Select, StatusText, cn } from "@/components/ui";
@@ -18,12 +30,40 @@ export default function ImportarPage() {
   const [result, setResult] = useState<ImportResult | null>(null);
   const [fileName, setFileName] = useState("");
   const [drag, setDrag] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [format, setFormat] = useState<Format | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handle = async (file: File) => {
-    if (file.size > 5 * 1024 * 1024) return toast({ tone: "erro", title: "Ficheiro demasiado grande", body: "Máximo 5 MB." });
+    const fmt = formatOf(file);
+    if (!fmt) return toast({ tone: "erro", title: "Formato não suportado", body: "Usa um ficheiro CSV, HTML (.htm/.html) ou PDF." });
+    if (file.size > MAX_MB[fmt] * 1024 * 1024) return toast({ tone: "erro", title: "Ficheiro demasiado grande", body: `Máximo ${MAX_MB[fmt]} MB para ${fmt.toUpperCase()}.` });
     setFileName(file.name);
-    const r = parseTradesCsv(await file.text(), accountId);
+    setFormat(fmt);
+    setResult(null);
+    setBusy(true);
+    let r: ImportResult;
+    try {
+      if (fmt === "csv") r = parseTradesCsv(await readText(file), accountId);
+      else {
+        const rows = fmt === "pdf" ? await pdfToRows(file) : htmlToRows(await readText(file));
+        const t = tableToTrades(rows, accountId);
+        if (!t.tables) {
+          toast({
+            tone: "aviso",
+            title: "Não encontrei uma tabela de trades neste ficheiro",
+            body: "Precisa de colunas de ativo, tipo, preços, horas e resultado (como o relatório do MT4/MT5). PDFs digitalizados (imagem) não têm texto para ler.",
+          });
+          return;
+        }
+        r = t;
+      }
+    } catch (e) {
+      toast({ tone: "erro", title: "Não foi possível ler o ficheiro", body: (e as Error).message });
+      return;
+    } finally {
+      setBusy(false);
+    }
     // evita duplicados: mesmo ativo, abertura e resultado já existentes
     const seen = new Set(trades.map((t) => `${t.accountId}|${t.symbol}|${t.openedAt}|${t.pnl}`));
     const fresh = r.trades.filter((t) => !seen.has(`${t.accountId}|${t.symbol}|${t.openedAt}|${t.pnl}`));
@@ -42,14 +82,14 @@ export default function ImportarPage() {
   if (!accounts.length)
     return (
       <>
-        <PageTitle title="Importar CSV" />
+        <PageTitle title="Importar trades" />
         <Empty title="Cria uma conta primeiro" body="Os trades importados ficam associados a uma conta." action={<Link href="/app/contas"><Button variant="primary">Criar conta</Button></Link>} />
       </>
     );
 
   return (
     <>
-      <PageTitle title="Importar CSV" subtitle="Histórico do MT4/MT5 ou o modelo TRADX VAELOR. A sincronização automática MT4/MT5 chega na fase 2." />
+      <PageTitle title="Importar trades" subtitle="CSV, HTML ou PDF — relatórios do MT4/MT5, extratos da corretora ou o modelo TRADX VAELOR. A sincronização automática chega na fase 2." />
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         <Card>
           <Field label="Importar para a conta" className="mb-4 max-w-sm">
@@ -64,10 +104,41 @@ export default function ImportarPage() {
             onClick={() => inputRef.current?.click()}
             className={cn("flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition", drag ? "border-n-700 bg-n-100" : "border-n-300 hover:border-n-500")}
           >
-            <FileUp size={30} className="text-n-500" />
-            <p className="mt-3 text-sm font-medium text-n-900">{fileName || "Arrasta o ficheiro CSV ou clica para escolher"}</p>
-            <p className="mt-1 text-xs text-n-500">MT4: Histórico de conta → Guardar como relatório (CSV). MT5: Histórico → Exportar.</p>
-            <input ref={inputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => e.target.files?.[0] && handle(e.target.files[0])} />
+            {busy ? <Loader2 size={30} className="animate-spin text-n-500" /> : <FileUp size={30} className="text-n-500" />}
+            <p className="mt-3 text-sm font-medium text-n-900">
+              {busy ? `A ler ${fileName}…` : fileName || "Arrasta o ficheiro ou clica para escolher"}
+            </p>
+            <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+              {(["csv", "html", "pdf"] as const).map((f) => (
+                <span key={f} className={cn("rounded-full border px-2.5 py-0.5 text-[11px] font-medium uppercase", format === f ? "border-n-700 bg-n-800 text-black" : "border-n-300 text-n-600")}>
+                  {f}
+                </span>
+              ))}
+            </div>
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".csv,.htm,.html,.pdf,text/csv,text/html,application/pdf"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handle(f);
+                e.target.value = "";
+              }}
+            />
+          </div>
+
+          <div className="mt-4 grid gap-2 text-xs sm:grid-cols-3">
+            {[
+              ["CSV", "MT4: Histórico → botão direito → Guardar como relatório. MT5: Histórico → Exportar."],
+              ["HTML", "MT4: Histórico → Guardar como relatório detalhado. MT5: Histórico → Relatório → HTML."],
+              ["PDF", "Extrato da corretora ou prop firm com a tabela de trades (PDF com texto, não digitalizado)."],
+            ].map(([t, d]) => (
+              <div key={t} className="rounded-xl border border-n-200 p-3">
+                <p className="font-medium text-n-900">{t}</p>
+                <p className="mt-1 leading-relaxed text-n-500">{d}</p>
+              </div>
+            ))}
           </div>
 
           {result && (

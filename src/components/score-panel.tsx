@@ -153,8 +153,14 @@ export function Trend({ history }: { history: { date: string; score: number | nu
 
 // ───────── Medidor por zonas ─────────
 
-const SEGMENTS = 50;
+const SEGMENTS = 40;
+/** índices onde começam as zonas 50, 65 e 80 (pequeno espaço extra entre zonas) */
+const ZONE_STARTS = [50, 65, 80].map((v) => Math.round((v / 100) * SEGMENTS));
 
+/**
+ * Medidor crescente: cada barra é mais alta do que a anterior (como uma escada de força),
+ * as preenchidas crescem ao montar e o brilho continua a passar "a carregar".
+ */
 export function LevelMeter({ value }: { value: number }) {
   const mounted = useMounted();
   const filled = Math.round((Math.max(0, Math.min(100, value)) / 100) * SEGMENTS);
@@ -162,22 +168,25 @@ export function LevelMeter({ value }: { value: number }) {
   return (
     <div>
       <div className="relative">
-        <div className="flex h-9 items-end gap-[3px]" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-label="Vaelor Score">
+        <div className="flex h-16 items-end gap-[3px] sm:h-[72px]" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-label="Vaelor Score">
           {Array.from({ length: SEGMENTS }, (_, i) => {
-            const on = mounted && i < filled;
+            const on = i < filled;
             const tip = i === filled - 1;
-            const boundary = [25, 32, 40].includes(i); // 50, 65, 80
+            const k = i / (SEGMENTS - 1); // 0 → 1 da esquerda para a direita
+            const target = 18 + k * 82; // altura crescente: 18% → 100%
             return (
               <span
                 key={i}
-                className={cn("relative flex-1 rounded-[2px] transition-all duration-500", boundary && "ml-1")}
+                className={cn("relative flex-1 rounded-t-[3px] rounded-b-[1px]", ZONE_STARTS.includes(i) && "ml-1.5", tip && mounted && "vs-tip")}
                 style={{
-                  height: tip ? "100%" : on ? `${62 + (i / SEGMENTS) * 30}%` : "38%",
+                  // as preenchidas crescem do chão ao montar; as vazias ficam como "degraus" por atingir
+                  height: on ? `${mounted ? target : 4}%` : `${target}%`,
+                  transition: "height 700ms cubic-bezier(.2,.8,.2,1)",
+                  transitionDelay: `${i * 18}ms`,
                   background: on
-                    ? `linear-gradient(180deg, rgba(255,255,255,${0.55 + (i / SEGMENTS) * 0.45}) 0%, rgba(163,163,163,${0.45 + (i / SEGMENTS) * 0.4}) 100%)`
-                    : "rgba(255,255,255,0.07)",
-                  boxShadow: tip && on ? "0 0 12px rgba(250,250,250,0.75), 0 0 2px #fff" : undefined,
-                  transitionDelay: `${i * 14}ms`,
+                    ? `linear-gradient(180deg, rgba(255,255,255,${0.62 + k * 0.38}) 0%, rgba(150,150,150,${0.5 + k * 0.35}) 100%)`
+                    : "linear-gradient(180deg, rgba(255,255,255,0.045) 0%, rgba(255,255,255,0.015) 100%)",
+                  boxShadow: on ? "inset 0 1px 0 rgba(255,255,255,0.55)" : "inset 0 0 0 1px rgba(255,255,255,0.03)",
                 }}
               />
             );

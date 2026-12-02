@@ -53,7 +53,7 @@ export default function DiarioPage() {
         subtitle="Operações, notas por trade e diário por voz"
         action={
           <>
-            <Link href="/app/importar"><Button><Upload size={15} /> Importar CSV</Button></Link>
+            <Link href="/app/importar"><Button><Upload size={15} /> Importar</Button></Link>
             <Button onClick={() => openTradeForm(null)}><Plus size={15} /> Trade manual</Button>
             <Button variant="primary" onClick={() => setVoiceOpen(true)}><Mic size={15} /> Nota de voz</Button>
           </>

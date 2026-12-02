@@ -120,6 +120,8 @@ const SCALE_WORDS: Record<string, string[]> = {
   foco: ["Disperso", "Distraído", "Normal", "Focado", "Foco total"],
   confiança: ["Nenhuma", "Baixa", "Média", "Boa", "Alta"],
 };
+/** "4 · Calmo" para um nível de emoção/foco/confiança. */
+export const scaleWord = (label: string, v: number) => `${v} · ${(SCALE_WORDS[label.toLowerCase()] ?? [])[v - 1] ?? ""}`.trim();
 
 /**
  * Escala 1-5 (emoção, foco, confiança) como controlo deslizante: trilho com preenchimento,
