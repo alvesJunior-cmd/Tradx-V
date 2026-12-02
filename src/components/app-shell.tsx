@@ -16,6 +16,7 @@ import { TradeFormModal } from "./trade-form";
 import { VoiceRecorder } from "./voice-recorder";
 import { CommandPalette } from "./command-palette";
 import { ShotViewerModal } from "./shots";
+import { ThemeToggle } from "./theme-toggle";
 
 function Toaster() {
   const toasts = useApp((s) => s.toasts);
@@ -170,7 +171,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Barra lateral (vidro) */}
       <aside className="no-print fixed inset-y-3 left-3 z-30 hidden w-64 lg:block">
         <div className="glass flex h-full flex-col rounded-[24px] p-3">
-          <Link href="/app" className="px-2 pb-5 pt-2"><Logo /></Link>
+          <div className="flex items-center justify-between px-2 pb-5 pt-2">
+            <Link href="/app"><Logo /></Link>
+            {/* tema escuro (preto) / claro (branco) */}
+            <ThemeToggle />
+          </div>
           <button onClick={() => setVoiceOpen(true)} className="btn-silver mb-4 flex h-11 items-center justify-center gap-2 rounded-xl text-sm font-medium">
             <Mic size={16} /> Gravar nota de voz
           </button>
@@ -217,6 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button onClick={() => openTradeForm(null)} className="flex h-9 items-center gap-1.5 rounded-xl border border-white/10 px-3 text-sm text-n-800 hover:bg-white/10 sm:ml-auto">
               <Plus size={16} /> <span className="hidden sm:inline">Trade</span>
             </button>
+            <ThemeToggle className="flex h-9 w-9 items-center justify-center rounded-xl lg:hidden" />
             <Link href="/app/definicoes" className="flex h-9 w-9 items-center justify-center rounded-xl text-n-600 hover:bg-white/10 lg:hidden" aria-label="Definições"><Settings size={17} /></Link>
           </div>
         </header>

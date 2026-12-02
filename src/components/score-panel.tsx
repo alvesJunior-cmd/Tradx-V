@@ -108,13 +108,13 @@ export function Trend({ history }: { history: { date: string; score: number | nu
       >
         <defs>
           <linearGradient id={`a${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#e5e5e5" stopOpacity="0.28" />
-            <stop offset="1" stopColor="#e5e5e5" stopOpacity="0" />
+            <stop offset="0" style={{ stopColor: "rgb(var(--ink))" }} stopOpacity="0.28" />
+            <stop offset="1" style={{ stopColor: "rgb(var(--ink))" }} stopOpacity="0" />
           </linearGradient>
           <linearGradient id={`l${id}`} x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#737373" />
-            <stop offset="0.6" stopColor="#d4d4d4" />
-            <stop offset="1" stopColor="#ffffff" />
+            <stop offset="0" style={{ stopColor: "var(--color-n-500)" }} />
+            <stop offset="0.6" style={{ stopColor: "var(--color-n-700)" }} />
+            <stop offset="1" style={{ stopColor: "var(--color-n-950)" }} />
           </linearGradient>
           <filter id={`g${id}`} x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="3" />
@@ -122,21 +122,21 @@ export function Trend({ history }: { history: { date: string; score: number | nu
         </defs>
         {[50, 65, 80].filter((t) => t > lo && t < hi).map((t) => (
           <g key={t}>
-            <line x1={0} x2={W} y1={y(t)} y2={y(t)} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
+            <line x1={0} x2={W} y1={y(t)} y2={y(t)} style={{ stroke: "rgb(var(--ink) / 0.08)" }} strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
           </g>
         ))}
         {/* preenchimento ténue: os candles de fundo já dão a leitura de gráfico */}
         {pts.length >= 5 && <path d={area} fill={`url(#a${id})`} opacity={0.35} className="animate-fade-up" />}
         {/* brilho por baixo da linha */}
-        <path d={d} fill="none" stroke="#fafafa" strokeOpacity="0.35" strokeWidth="4" filter={`url(#g${id})`} vectorEffect="non-scaling-stroke" />
+        <path d={d} fill="none" style={{ stroke: "rgb(var(--ink))" }} strokeOpacity="0.35" strokeWidth="4" filter={`url(#g${id})`} vectorEffect="non-scaling-stroke" />
         <path d={d} pathLength={1} fill="none" stroke={`url(#l${id})`} strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="vs-draw" />
-        {hp && <line x1={x(hp.i)} x2={x(hp.i)} y1={0} y2={H} stroke="rgba(255,255,255,0.18)" vectorEffect="non-scaling-stroke" />}
+        {hp && <line x1={x(hp.i)} x2={x(hp.i)} y1={0} y2={H} style={{ stroke: "rgb(var(--ink) / 0.18)" }} vectorEffect="non-scaling-stroke" />}
       </svg>
       {/* ponto final a pulsar (fora do SVG esticado, para ficar redondo) */}
       <span className="pointer-events-none absolute" style={{ left: `${(last[0] / W) * 100}%`, top: `${(last[1] / H) * 100}%` }}>
         <svg width="28" height="28" viewBox="-14 -14 28 28" className="-translate-x-1/2 -translate-y-1/2 overflow-visible">
-          <circle r="4" fill="#fafafa" className="vs-pulse" />
-          <circle r="4" fill="#fafafa" stroke="#000" strokeWidth="1.5" />
+          <circle r="4" style={{ fill: "rgb(var(--ink))" }} className="vs-pulse" />
+          <circle r="4" style={{ fill: "rgb(var(--ink))", stroke: "rgb(var(--paper))" }} strokeWidth="1.5" />
         </svg>
       </span>
       {hp && (
@@ -184,9 +184,9 @@ export function LevelMeter({ value }: { value: number }) {
                   transition: "height 700ms cubic-bezier(.2,.8,.2,1)",
                   transitionDelay: `${i * 18}ms`,
                   background: on
-                    ? `linear-gradient(180deg, rgba(255,255,255,${0.62 + k * 0.38}) 0%, rgba(150,150,150,${0.5 + k * 0.35}) 100%)`
-                    : "linear-gradient(180deg, rgba(255,255,255,0.045) 0%, rgba(255,255,255,0.015) 100%)",
-                  boxShadow: on ? "inset 0 1px 0 rgba(255,255,255,0.55)" : "inset 0 0 0 1px rgba(255,255,255,0.03)",
+                    ? `linear-gradient(180deg, rgb(var(--ink) / ${0.62 + k * 0.38}) 0%, rgba(150,150,150,${0.5 + k * 0.35}) 100%)`
+                    : "linear-gradient(180deg, rgb(var(--ink) / 0.06) 0%, rgb(var(--ink) / 0.02) 100%)",
+                  boxShadow: on ? "inset 0 1px 0 rgb(var(--paper) / 0.35)" : "inset 0 0 0 1px rgb(var(--ink) / 0.04)",
                 }}
               />
             );
@@ -233,7 +233,7 @@ export function SegmentBar({ label, weight, value, delay = 0 }: { label: string;
             key={i}
             className="flex-1 rounded-[1.5px] transition-colors duration-300"
             style={{
-              background: mounted && i < filled ? `rgba(245,245,245,${0.35 + (i / n) * 0.65})` : "rgba(255,255,255,0.07)",
+              background: mounted && i < filled ? `rgb(var(--ink) / ${0.35 + (i / n) * 0.6})` : "rgb(var(--ink) / 0.08)",
               transitionDelay: `${delay + i * 18}ms`,
             }}
           />
@@ -273,7 +273,7 @@ export function ScorePanel(p: ScorePanelProps) {
     <div className={cn("silver-glow min-w-0", p.className)}>
       <div className="glass relative overflow-hidden rounded-[24px] p-5 sm:p-6">
         {/* luz a respirar atrás do número */}
-        <div aria-hidden className="vs-breathe pointer-events-none absolute -left-10 -top-10 h-56 w-56 rounded-full bg-[radial-gradient(circle,rgba(250,250,250,0.22),transparent_65%)] blur-2xl" />
+        <div aria-hidden className="vs-breathe pointer-events-none absolute -left-10 -top-10 h-56 w-56 rounded-full bg-[radial-gradient(circle,var(--breathe),transparent_65%)] blur-2xl" />
 
         <div className="relative flex items-start justify-between gap-3">
           <div>

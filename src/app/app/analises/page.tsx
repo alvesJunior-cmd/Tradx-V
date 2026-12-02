@@ -21,7 +21,7 @@ function Heatmap({ rows }: { rows: { key: string; pnl: number; trades: number }[
           <div key={h} className="flex flex-col items-center gap-1">
             <div
               className="h-10 w-full rounded"
-              style={{ background: !r ? "#0A0A0A" : r.pnl >= 0 ? `rgba(229,229,229,${0.15 + a * 0.85})` : `rgba(82,82,82,${0.35 + a * 0.65})`, border: "1px solid #262626" }}
+              style={{ background: !r ? "var(--color-n-50)" : r.pnl >= 0 ? `color-mix(in srgb, var(--color-n-800) ${Math.round((0.15 + a * 0.85) * 100)}%, transparent)` : `color-mix(in srgb, var(--color-n-400) ${Math.round((0.35 + a * 0.65) * 100)}%, transparent)`, border: "1px solid var(--color-n-200)" }}
               title={r ? `${h}: ${money(r.pnl, "USD", { sign: true })} em ${r.trades} trades` : `${h}: sem trades`}
             />
             <span className="tnum text-[9px] text-n-500">{h.slice(0, 2)}</span>

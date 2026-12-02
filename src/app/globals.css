@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ───────── Tokens oficiais TRADX VAELOR (PRD §10) ───────── */
-@theme {
+@theme static {
   --color-base: #000000;
   --color-n-50: #0a0a0a;
   --color-n-100: #171717;
@@ -26,8 +26,69 @@
   --radius-glass: 24px;
 }
 
+/*
+ * Tokens semânticos dos dois temas. O tema escuro (preto, a identidade TRADX) é o padrão;
+ * o claro (branco) inverte a escala de cinzas, troca preto↔branco e escurece as cores de dados
+ * para manterem contraste em fundo claro. Escolha guardada em localStorage ("tradx-theme").
+ */
 :root {
   color-scheme: dark;
+  --ink: 255 255 255; /* "tinta": cor de primeiro plano em rgb() — branco no escuro */
+  --paper: 0 0 0; /* "papel": cor de fundo extrema — preto no escuro */
+  --glass-bg: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-highlight: rgba(255, 255, 255, 0.18);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --glow-a: rgba(229, 229, 229, 0.16);
+  --glow-b: rgba(163, 163, 163, 0.12);
+  --btn-from: #fafafa;
+  --btn-to: #d4d4d4;
+  --btn-hover-from: #ffffff;
+  --btn-hover-to: #e5e5e5;
+  --btn-text: #000;
+  --btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(0, 0, 0, 0.6), 0 6px 20px rgba(229, 229, 229, 0.12);
+  --chrome: linear-gradient(180deg, #fafafa 0%, #d4d4d4 45%, #8a8a8a 70%, #e5e5e5 100%);
+  --grid-line: rgba(255, 255, 255, 0.035);
+  --breathe: rgba(250, 250, 250, 0.22);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-base: #f2f2f2;
+  --color-n-50: #ffffff;
+  --color-n-100: #f4f4f4;
+  --color-n-200: #e4e4e4;
+  --color-n-300: #d2d2d2;
+  --color-n-400: #a8a8a8;
+  --color-n-500: #6b6b6b;
+  --color-n-600: #555555;
+  --color-n-700: #3a3a3a;
+  --color-n-800: #262626;
+  --color-n-900: #171717;
+  --color-n-950: #0a0a0a;
+  --color-black: #ffffff;
+  --color-white: #0a0a0a;
+  /* cores de dados mais escuras: o verde/vermelho/âmbar claros não têm contraste em branco */
+  --color-tp: #15803d;
+  --color-loss: #dc2626;
+  --color-warn: #b45309;
+  --ink: 10 10 10;
+  --paper: 255 255 255;
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(0, 0, 0, 0.09);
+  --glass-highlight: rgba(255, 255, 255, 0.9);
+  --glass-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+  --glow-a: rgba(0, 0, 0, 0.05);
+  --glow-b: rgba(0, 0, 0, 0.035);
+  --btn-from: #2e2e2e;
+  --btn-to: #0d0d0d;
+  --btn-hover-from: #3a3a3a;
+  --btn-hover-to: #161616;
+  --btn-text: #ffffff;
+  --btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 18px rgba(0, 0, 0, 0.12);
+  --chrome: linear-gradient(180deg, #2a2a2a 0%, #0a0a0a 45%, #6b6b6b 72%, #1f1f1f 100%);
+  --grid-line: rgba(0, 0, 0, 0.045);
+  --breathe: rgba(0, 0, 0, 0.06);
 }
 
 html,
@@ -46,7 +107,7 @@ body {
 
 ::selection {
   background: var(--color-n-700);
-  color: #000;
+  color: var(--color-black);
 }
 
 /* números tabulares nas métricas */
@@ -57,13 +118,13 @@ body {
 
 /* ───────── Liquid Glass: só superfícies flutuantes e de destaque ───────── */
 @utility glass {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--glass-bg);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--glass-border);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 8px 32px rgba(0, 0, 0, 0.5);
+    inset 0 1px 0 var(--glass-highlight),
+    var(--glass-shadow);
   color: var(--color-n-950);
 }
 
@@ -91,28 +152,25 @@ body {
   inset: -20%;
   z-index: -1;
   background:
-    radial-gradient(40% 50% at 20% 20%, rgba(229, 229, 229, 0.16), transparent 70%),
-    radial-gradient(35% 45% at 85% 70%, rgba(163, 163, 163, 0.12), transparent 70%);
+    radial-gradient(40% 50% at 20% 20%, var(--glow-a), transparent 70%),
+    radial-gradient(35% 45% at 85% 70%, var(--glow-b), transparent 70%);
   filter: blur(30px);
   pointer-events: none;
 }
 
-/* botão primário: gradiente prata, texto preto */
+/* botão primário: prata com texto preto (escuro) / grafite com texto branco (claro) */
 .btn-silver {
-  background: linear-gradient(180deg, #fafafa 0%, #d4d4d4 100%);
-  color: #000;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 1px 2px rgba(0, 0, 0, 0.6),
-    0 6px 20px rgba(229, 229, 229, 0.12);
+  background: linear-gradient(180deg, var(--btn-from) 0%, var(--btn-to) 100%);
+  color: var(--btn-text);
+  box-shadow: var(--btn-shadow);
 }
 .btn-silver:hover {
-  background: linear-gradient(180deg, #ffffff 0%, #e5e5e5 100%);
+  background: linear-gradient(180deg, var(--btn-hover-from) 0%, var(--btn-hover-to) 100%);
 }
 
 /* metal escovado para títulos */
 .text-chrome {
-  background: linear-gradient(180deg, #fafafa 0%, #d4d4d4 45%, #8a8a8a 70%, #e5e5e5 100%);
+  background: var(--chrome);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -120,8 +178,8 @@ body {
 
 .bg-grid {
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 48px 48px;
 }
 
@@ -182,8 +240,8 @@ body {
 }
 /* ponta do medidor do score: brilho a pulsar devagar */
 @keyframes vs-tip {
-  0%, 100% { box-shadow: 0 0 10px rgba(250, 250, 250, 0.55), 0 0 2px #fff, inset 0 1px 0 #fff; }
-  50% { box-shadow: 0 0 22px rgba(250, 250, 250, 0.95), 0 0 4px #fff, inset 0 1px 0 #fff; }
+  0%, 100% { box-shadow: 0 0 10px rgb(var(--ink) / 0.45), 0 0 2px rgb(var(--ink)), inset 0 1px 0 rgb(var(--paper) / 0.6); }
+  50% { box-shadow: 0 0 22px rgb(var(--ink) / 0.8), 0 0 4px rgb(var(--ink)), inset 0 1px 0 rgb(var(--paper) / 0.6); }
 }
 .vs-tip {
   animation: vs-tip 2.2s ease-in-out infinite;

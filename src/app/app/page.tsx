@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Activity, Brain, CheckCircle2, Flame, Mic, Sparkles, Target, Wallet, XCircle } from "lucide-react";
 import { useApp, useScopedAccounts, useScopedTrades } from "@/lib/store";
 import {
@@ -183,7 +183,13 @@ export default function DashboardPage() {
   }, [trades, range, initial]);
   const tilt = useMemo(() => tiltEvents(t30, plan), [t30, plan]);
   const streak = useMemo(() => disciplineStreak(trades, plan, accountsAll), [trades, plan, accountsAll]);
-  const history = useMemo(() => scoreHistory({ trades, allTrades, plan, accounts: accountsAll, days: 14 }), [trades, allTrades, plan, accountsAll]);
+  // tendência de 14 dias: calculada logo depois da 1.ª pintura, para o dashboard nunca abrir travado
+  // (com milhares de trades são 14 cálculos do score)
+  const [history, setHistory] = useState<ReturnType<typeof scoreHistory>>([]);
+  useEffect(() => {
+    const id = setTimeout(() => setHistory(scoreHistory({ trades, allTrades, plan, accounts: accountsAll, days: 14 })), 0);
+    return () => clearTimeout(id);
+  }, [trades, allTrades, plan, accountsAll]);
 
   const dd = useMemo(() => {
     const props = accounts.map((a) => ({ a, s: propStatus(a, trades) })).filter((x) => x.s);

@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { cn } from "./ui";
 import { NAV } from "./nav";
+import { setThemeChoice } from "@/lib/theme";
 
 interface Cmd {
   id: string;
@@ -52,6 +53,8 @@ export function CommandPalette() {
       { id: "csv", label: "Importar trades (CSV, HTML ou PDF)", hint: "Importação", run: go("/app/importar") },
       ...NAV.map((n) => ({ id: n.href, label: `Ir para ${n.label}`, hint: "Navegação", run: go(n.href) })),
       { id: "def", label: "Plano e subscrição", hint: "Definições", run: go("/app/definicoes") },
+      { id: "tema-claro", label: "Tema claro (branco)", hint: "Aparência", run: () => setThemeChoice("light") },
+      { id: "tema-escuro", label: "Tema escuro (preto)", hint: "Aparência", run: () => setThemeChoice("dark") },
     ];
     const symbols = [...new Set(trades.map((t) => t.symbol))].map((s) => ({
       id: "s" + s,

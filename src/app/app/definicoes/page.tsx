@@ -8,6 +8,7 @@ import { creditsFor, type PlanDef } from "@/lib/plans";
 import { Button, Card, CardHeader, Field, Input, Modal, Segmented, Select } from "@/components/ui";
 import { PricingGrid } from "@/components/pricing";
 import { PageTitle } from "@/components/app-shell";
+import { ThemePicker } from "@/components/theme-toggle";
 
 function PaymentNotice() {
   const params = useSearchParams();
@@ -102,8 +103,12 @@ export default function DefinicoesPage() {
           </div>
         </Card>
         <Card>
-          <CardHeader title="Notificações e app" icon={<Bell size={16} />} />
+          <CardHeader title="Aparência e app" icon={<Bell size={16} />} />
           <div className="space-y-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-n-700">Tema</span>
+              <ThemePicker />
+            </div>
             <div className="flex items-center justify-between gap-3">
               <span className="text-n-700">Alertas de drawdown no dispositivo (70% e 90%)</span>
               <Button size="sm" disabled={notif !== "default"} onClick={async () => setNotif(await Notification.requestPermission())}>

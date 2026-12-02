@@ -48,7 +48,7 @@ export function HeroPreview() {
           </div>
         </div>
       </div>
-      <div className="glass animate-fade-up absolute -bottom-16 -left-4 hidden w-60 rounded-[22px] p-4 sm:block lg:-left-24" style={{ background: "rgba(10,10,10,0.82)" }}>
+      <div className="glass animate-fade-up absolute -bottom-16 -left-4 hidden w-60 rounded-[22px] p-4 sm:block lg:-left-24" style={{ background: "color-mix(in srgb, var(--color-n-50) 86%, transparent)" }}>
         <div className="flex items-center gap-3">
           <span className="btn-silver flex h-10 w-10 items-center justify-center rounded-full"><Mic size={18} /></span>
           <div>
@@ -63,7 +63,7 @@ export function HeroPreview() {
           ))}
         </div>
       </div>
-      <div className="glass absolute -right-4 -top-16 hidden rounded-[18px] px-4 py-3 sm:block lg:-right-12" style={{ background: "rgba(10,10,10,0.82)" }}>
+      <div className="glass absolute -right-4 -top-16 hidden rounded-[18px] px-4 py-3 sm:block lg:-right-12" style={{ background: "color-mix(in srgb, var(--color-n-50) 86%, transparent)" }}>
         <p className="text-[11px] text-n-500">Prop Firm Guardian</p>
         <p className="mt-0.5 text-sm font-medium text-warn">Drawdown diário a 72%</p>
         <p className="tnum text-[11px] text-n-600">Restam $1 400 até ao limite</p>

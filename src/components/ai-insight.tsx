@@ -5,7 +5,7 @@ import { Button, cn } from "./ui";
 import { Markdown } from "./markdown";
 import { useApp, useScopedTrades, useScopedAccounts } from "@/lib/store";
 import { errorMessage, fetchWithTimeout } from "@/lib/http";
-import { buildSnapshot } from "@/lib/ai/context";
+import { buildSnapshot, type TraderSnapshot } from "@/lib/ai/context";
 import { INSIGHT_FOCUSES, localFocusInsight, type InsightFocus } from "@/lib/ai/local";
 import { creditsFor } from "@/lib/plans";
 
@@ -67,7 +67,13 @@ export function AiInsight({ className }: { className?: string }) {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
 
-  const snapshot = useMemo(() => buildSnapshot({ trades, accounts, plan, journal }), [trades, accounts, plan, journal]);
+  // o resumo dos dados é calculado logo depois da 1.ª pintura (com milhares de trades é o
+  // cálculo mais pesado do dashboard); até lá o cartão mostra "A analisar…"
+  const [snapshot, setSnapshot] = useState<TraderSnapshot | null>(null);
+  useEffect(() => {
+    const id = setTimeout(() => setSnapshot(buildSnapshot({ trades, accounts, plan, journal })), 0);
+    return () => clearTimeout(id);
+  }, [trades, accounts, plan, journal]);
   /** Muda quando há dados novos: só então vale a pena gastar créditos de IA. */
   const fingerprint = useMemo(() => {
     const last = trades.reduce((m, t) => (t.closedAt > m ? t.closedAt : m), "");
@@ -80,7 +86,7 @@ export function AiInsight({ className }: { className?: string }) {
 
   const show = useCallback(
     async (idx: number, opts: { manual?: boolean; auto?: boolean } = {}) => {
-      if (busyRef.current) return;
+      if (busyRef.current || !snapshot) return;
       const f = INSIGHT_FOCUSES[idx].id;
       const key = `${fingerprint}::${f}`;
       setFocusIdx(idx);
@@ -135,10 +141,11 @@ export function AiInsight({ className }: { className?: string }) {
   showRef.current = show;
   const focusRef = useRef(focusIdx);
   focusRef.current = focusIdx;
+  const ready = snapshot !== null;
   useEffect(() => {
-    if (claudeOn === null) return;
+    if (claudeOn === null || !ready) return;
     void showRef.current(focusRef.current);
-  }, [claudeOn, fingerprint]);
+  }, [claudeOn, fingerprint, ready]);
 
   // a cada 2 minutos: próximo foco (pausa com o separador escondido)
   useEffect(() => {
@@ -153,7 +160,7 @@ export function AiInsight({ className }: { className?: string }) {
   const updatedAtRef = useRef(updatedAt);
   updatedAtRef.current = updatedAt;
 
-  const shown = text ?? localFocusInsight(snapshot, focus);
+  const shown = text ?? (snapshot ? localFocusInsight(snapshot, focus) : "_A analisar os teus dados…_");
   // extrai a "Ação"/"Regra" do texto para adicionar ao plano
   const action = (() => {
     const m = shown.match(/\*\*(?:Ação|Regra)[^*]*\*\*:?\s*([^\n]+)/i) ?? shown.match(/(?:regra|ação)[^:]*:\s*([^\n]+)/i);

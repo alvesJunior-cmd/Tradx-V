@@ -193,7 +193,7 @@ export function Scale5({
         {/* preenchimento: fica mais claro quanto mais alto o nível */}
         <div
           className="absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full transition-[width,background] duration-300 ease-out"
-          style={{ width: `${pctPos}%`, background: `linear-gradient(90deg, #525252, ${["#737373", "#8a8a8a", "#b5b5b5", "#e5e5e5", "#ffffff"][v - 1]})` }}
+          style={{ width: `${pctPos}%`, background: `linear-gradient(90deg, var(--color-n-400), var(--color-n-${[500, 600, 700, 800, 950][v - 1]}))` }}
         />
         {/* marcas dos 5 níveis */}
         {[1, 2, 3, 4, 5].map((n) => (
@@ -208,7 +208,7 @@ export function Scale5({
         ))}
         {/* botão que desliza */}
         <span
-          className="absolute top-1/2 h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-b from-white to-n-700 shadow-[0_0_0_4px_rgba(255,255,255,0.08),0_4px_14px_rgba(0,0,0,0.6)] transition-[left] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-active:scale-110"
+          className="absolute top-1/2 h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-b from-white to-n-700 shadow-[0_0_0_4px_rgb(var(--ink)/0.08),0_4px_14px_rgba(0,0,0,0.35)] transition-[left] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-active:scale-110"
           style={{ left: `${pctPos}%` }}
         >
           <span key={v} className="animate-ring-out absolute inset-0 rounded-full border border-white/60" />

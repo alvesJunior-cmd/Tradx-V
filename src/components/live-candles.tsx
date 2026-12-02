@@ -53,6 +53,10 @@ export function LiveCandles({ className, seed = 7, opacity = 0.2 }: { className?
     if (!ctx) return;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const next = market(seed);
+    // cor da "tinta" do tema (branco no escuro, preto no claro); atualiza quando o tema muda
+    const readInk = () => (getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() || "255 255 255").split(/\s+/).join(",");
+    let ink = readInk();
+    const inkA = (a: number) => `rgba(${ink},${a})`;
 
     let w = 0;
     let h = 0;
@@ -119,7 +123,7 @@ export function LiveCandles({ className, seed = 7, opacity = 0.2 }: { className?
         if (i === 0) ctx.moveTo(x, y(ema));
         else ctx.lineTo(x, y(ema));
       });
-      ctx.strokeStyle = "rgba(255,255,255,0.45)";
+      ctx.strokeStyle = inkA(0.45);
       ctx.lineWidth = 1;
       ctx.stroke();
 
@@ -129,7 +133,7 @@ export function LiveCandles({ className, seed = 7, opacity = 0.2 }: { className?
         if (x < -STEP || x > w + STEP) return;
         const up = cd.c >= cd.o;
         const live = i === visible.length - 1;
-        const col = up ? "rgba(250,250,250,0.95)" : "rgba(130,130,130,0.9)";
+        const col = up ? inkA(0.95) : "rgba(130,130,130,0.9)";
         ctx.strokeStyle = col;
         ctx.fillStyle = col;
         ctx.lineWidth = 1;
@@ -140,7 +144,7 @@ export function LiveCandles({ className, seed = 7, opacity = 0.2 }: { className?
         const top = y(Math.max(cd.o, cd.c));
         const bh = Math.max(1, y(Math.min(cd.o, cd.c)) - top);
         if (live) {
-          ctx.shadowColor = "rgba(255,255,255,0.8)";
+          ctx.shadowColor = inkA(0.8);
           ctx.shadowBlur = 8;
         }
         ctx.fillRect(Math.round(x - BODY / 2), top, BODY, bh);
@@ -151,13 +155,13 @@ export function LiveCandles({ className, seed = 7, opacity = 0.2 }: { className?
       const last = visible[visible.length - 1];
       const py = y(last.c);
       ctx.setLineDash([2, 4]);
-      ctx.strokeStyle = "rgba(255,255,255,0.35)";
+      ctx.strokeStyle = inkA(0.35);
       ctx.beginPath();
       ctx.moveTo(0, py);
       ctx.lineTo(w, py);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.fillStyle = inkA(0.95);
       ctx.beginPath();
       ctx.arc(w - 4, py, 2.2, 0, Math.PI * 2);
       ctx.fill();
@@ -209,12 +213,18 @@ export function LiveCandles({ className, seed = 7, opacity = 0.2 }: { className?
     });
     io.observe(canvas);
     const onVis = () => (document.hidden ? stop() : start());
+    const themeObs = new MutationObserver(() => {
+      ink = readInk();
+      draw(performance.now());
+    });
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     document.addEventListener("visibilitychange", onVis);
     return () => {
       stop();
       ro.disconnect();
       io.disconnect();
       document.removeEventListener("visibilitychange", onVis);
+      themeObs.disconnect();
     };
   }, [seed]);
 

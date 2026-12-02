@@ -99,17 +99,17 @@ export function EquityChart({ points, initial, currency = "USD", height = 220 }:
       >
         <defs>
           <linearGradient id={`a${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#E5E5E5" stopOpacity="0.22" />
-            <stop offset="1" stopColor="#E5E5E5" stopOpacity="0" />
+            <stop offset="0" style={{ stopColor: "var(--color-n-800)" }} stopOpacity="0.22" />
+            <stop offset="1" style={{ stopColor: "var(--color-n-800)" }} stopOpacity="0" />
           </linearGradient>
         </defs>
-        <line x1={pad.l} x2={W - pad.r} y1={y(initial)} y2={y(initial)} stroke="#525252" strokeDasharray="4 6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        <line x1={pad.l} x2={W - pad.r} y1={y(initial)} y2={y(initial)} style={{ stroke: "var(--color-n-400)" }} strokeDasharray="4 6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
         <path d={area} fill={`url(#a${id})`} />
-        <path d={line} fill="none" stroke="#E5E5E5" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        <path d={line} fill="none" style={{ stroke: "var(--color-n-800)" }} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
         {h && hover !== null && (
           <>
-            <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={H - pad.b} stroke="#8A8A8A" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-            <circle cx={x(hover)} cy={y(h.equity)} r="4" fill="#FAFAFA" stroke="#000" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+            <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={H - pad.b} style={{ stroke: "var(--color-n-500)" }} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+            <circle cx={x(hover)} cy={y(h.equity)} r="4" style={{ fill: "var(--color-n-950)", stroke: "var(--color-base)" }} strokeWidth="2" vectorEffect="non-scaling-stroke" />
           </>
         )}
       </svg>
@@ -165,27 +165,26 @@ export function Gauge({ value, label, sub }: { value: number; label: string; sub
   const v = Math.max(0, Math.min(1.2, value));
   const r = 52;
   const c = Math.PI * r;
-  const tone = value >= 0.9 ? "#F87171" : value >= 0.7 ? "#FBBF24" : "#E5E5E5";
+  const tone = value >= 0.9 ? "var(--color-loss)" : value >= 0.7 ? "var(--color-warn)" : "var(--color-n-800)";
   return (
     <div className="flex flex-col items-center">
       <svg width="132" height="76" viewBox="0 0 132 76" role="img" aria-label={`${label}: ${Math.round(value * 100)}% do limite`}>
-        <path d="M14 66 A52 52 0 0 1 118 66" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="10" strokeLinecap="round" />
+        <path d="M14 66 A52 52 0 0 1 118 66" fill="none" style={{ stroke: "var(--color-n-200)" }} strokeWidth="10" strokeLinecap="round" />
         {/* marcas de 70% e 90% */}
         {[0.7, 0.9].map((m) => {
           const a = Math.PI * (1 - m);
-          return <line key={m} x1={66 + Math.cos(a) * 44} y1={66 - Math.sin(a) * 44} x2={66 + Math.cos(a) * 60} y2={66 - Math.sin(a) * 60} stroke="#525252" strokeWidth="1.5" />;
+          return <line key={m} x1={66 + Math.cos(a) * 44} y1={66 - Math.sin(a) * 44} x2={66 + Math.cos(a) * 60} y2={66 - Math.sin(a) * 60} style={{ stroke: "var(--color-n-400)" }} strokeWidth="1.5" />;
         })}
         <path
           d="M14 66 A52 52 0 0 1 118 66"
           fill="none"
-          stroke={tone}
           strokeWidth="10"
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={c * (1 - Math.min(1, v))}
-          style={{ transition: "stroke-dashoffset 700ms ease" }}
+          style={{ stroke: tone, transition: "stroke-dashoffset 700ms ease" }}
         />
-        <text x="66" y="62" textAnchor="middle" className="tnum" fill="#FAFAFA" fontSize="20" fontWeight="600">
+        <text x="66" y="62" textAnchor="middle" className="tnum" style={{ fill: "var(--color-n-950)" }} fontSize="20" fontWeight="600">
           {Math.round(value * 100)}%
         </text>
       </svg>
