@@ -38,7 +38,7 @@ export interface StrategyInsight {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const pctTxt = (v: number) => `${Math.round(v * 100)}%`;
-const rTxt = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}R`;
+const rTxt = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2).replace(".", ",")}R`;
 
 function stat(list: Trade[]) {
   const k = kpis(list);

@@ -54,7 +54,8 @@ export async function POST(req: Request) {
   try {
     const res = await claude().beta.messages.create({
       model: AI_MODEL,
-      max_tokens: 2000,
+      // o raciocínio do Opus 5.5 conta para max_tokens: 2000 podia cortar o JSON a meio
+      max_tokens: 8000,
       ...FALLBACK,
       output_config: { effort: "low", format: { type: "json_schema", schema: JSON_SCHEMA } },
       system:

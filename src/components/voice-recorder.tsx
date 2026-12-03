@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, Sparkles, Square, Check } from "lucide-react";
+import { AlertTriangle, Check, Loader2, Mic, Sparkles, Square } from "lucide-react";
 import { Button, Field, Input, Modal, Scale5, Select, Textarea, Toggle, cn } from "./ui";
 import { useApp } from "@/lib/store";
 import { errorMessage, fetchWithTimeout } from "@/lib/http";
 import { cloud } from "@/lib/repo";
+import { useBlobUrl } from "@/lib/shots";
 import { dateTime, money, uid } from "@/lib/format";
 import { statusOf } from "@/lib/metrics";
 import type { Extraction } from "@/lib/ai/local";
@@ -16,14 +17,52 @@ type SR = {
   interimResults: boolean;
   start: () => void;
   stop: () => void;
+  abort: () => void;
+  onstart: (() => void) | null;
   onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
 };
+type SRCtor = new () => SR;
 
 type Step = "gravar" | "rever" | "confirmar";
 
-/** Diário por voz: grava, transcreve (pt-PT), a IA extrai e o trader confirma antes de guardar. */
+/**
+ * A transcrição é feita pelo reconhecimento de voz do browser (Web Speech API).
+ * A API do Claude não aceita áudio, por isso não há transcrição no servidor.
+ */
+const getSR = (): SRCtor | undefined => {
+  if (typeof window === "undefined") return undefined;
+  const w = window as unknown as { SpeechRecognition?: SRCtor; webkitSpeechRecognition?: SRCtor };
+  return w.SpeechRecognition || w.webkitSpeechRecognition;
+};
+/** No Android, gravar (MediaRecorder) e transcrever ao mesmo tempo disputam o microfone: dá-se prioridade à transcrição. */
+const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+
+const LANGS = [
+  { value: "pt-PT", label: "Português (Portugal / Moçambique)" },
+  { value: "pt-BR", label: "Português (Brasil)" },
+  { value: "en-US", label: "English" },
+];
+const LANG_KEY = "tradx-voice-lang";
+const MAX_SECONDS = 300;
+
+/** Erros da transcrição que não se resolvem a reiniciar. */
+const SR_ERRORS: Record<string, string> = {
+  "not-allowed": "O browser bloqueou o microfone. Clica no cadeado da barra de endereço, permite o microfone e tenta de novo.",
+  "service-not-allowed": "O serviço de transcrição do browser está desativado. Usa o Chrome, Edge ou Safari atualizados.",
+  "audio-capture": "Não foi encontrado nenhum microfone, ou outra aplicação está a usá-lo.",
+  network: "A transcrição do browser precisa de internet e não conseguiu ligar-se. O áudio continua a ser gravado: escreve a nota no fim.",
+  "language-not-supported": "Este browser não transcreve este idioma. Escolhe outro idioma acima.",
+};
+const MIC_ERRORS: Record<string, string> = {
+  NotAllowedError: SR_ERRORS["not-allowed"],
+  SecurityError: SR_ERRORS["not-allowed"],
+  NotFoundError: SR_ERRORS["audio-capture"],
+  NotReadableError: "O microfone está ocupado por outra aplicação (Zoom, Teams, WhatsApp…). Fecha-a e tenta de novo.",
+};
+
+/** Diário por voz: grava, transcreve, a IA extrai e o trader confirma antes de guardar. */
 export function VoiceRecorder() {
   const open = useApp((s) => s.voiceOpen);
   const setOpen = useApp((s) => s.setVoiceOpen);
@@ -38,20 +77,36 @@ export function VoiceRecorder() {
 
   const [step, setStep] = useState<Step>("gravar");
   const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [transcript, setTranscript] = useState("");
   const [interim, setInterim] = useState("");
   const [supported, setSupported] = useState(true);
+  const [secure, setSecure] = useState(true);
+  const [srError, setSrError] = useState<string | null>(null);
+  const [lang, setLang] = useState("pt-PT");
+  const [levels, setLevels] = useState<number[]>(() => Array(28).fill(0));
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [busy, setBusy] = useState(false);
   const [engine, setEngine] = useState<string>("");
   const [ex, setEx] = useState<Extraction | null>(null);
   const [tradeId, setTradeId] = useState<string>("");
   const [applyToTrade, setApplyToTrade] = useState(true);
+
   const recRef = useRef<SR | null>(null);
   const mediaRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const audioRef = useRef<Blob | null>(null);
   const finalRef = useRef("");
+  const interimRef = useRef("");
+  const wantRef = useRef(false); // o utilizador quer continuar a gravar
+  const srFailedRef = useRef(false);
+  const restartsRef = useRef(0);
+  const netErrorsRef = useRef(0);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef(0);
+  const audioUrl = useBlobUrl(audioBlob);
 
   // trades recentes sem nota de diário primeiro
   const journaled = new Set(journal.map((j) => j.tradeId));
@@ -64,12 +119,17 @@ export function VoiceRecorder() {
     setInterim("");
     setEx(null);
     setSeconds(0);
+    setSrError(null);
+    setAudioBlob(null);
     finalRef.current = "";
+    interimRef.current = "";
     audioRef.current = null;
     const first = candidates.find((t) => !journaled.has(t.id)) ?? candidates[0];
     setTradeId(first?.id ?? "");
-    const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
-    setSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    setSupported(Boolean(getSR()));
+    setSecure(window.isSecureContext);
+    const saved = localStorage.getItem(LANG_KEY);
+    setLang(saved && LANGS.some((l) => l.value === saved) ? saved : navigator.language === "pt-BR" ? "pt-BR" : "pt-PT");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -79,52 +139,173 @@ export function VoiceRecorder() {
     return () => clearInterval(t);
   }, [recording]);
 
-  const start = async () => {
-    const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
-    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
-      chunksRef.current = [];
-      mr.ondataavailable = (e) => e.data.size && chunksRef.current.push(e.data);
-      mr.onstop = () => {
-        audioRef.current = new Blob(chunksRef.current, { type: mr.mimeType || "audio/webm" });
-        stream.getTracks().forEach((tr) => tr.stop());
-      };
-      mr.start();
-      mediaRef.current = mr;
-    } catch {
-      toast({ tone: "aviso", title: "Microfone indisponível", body: "Podes escrever a nota manualmente." });
-      return;
+  // parar automaticamente no limite
+  useEffect(() => {
+    if (recording && seconds >= MAX_SECONDS) {
+      stop();
+      toast({ tone: "info", title: "Gravação parada aos 5 minutos", body: "Notas curtas são mais fáceis de rever." });
     }
-    if (Ctor) {
-      const rec = new Ctor();
-      rec.lang = "pt-PT";
-      rec.continuous = true;
-      rec.interimResults = true;
-      rec.onresult = (e) => {
-        let inter = "";
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const r = e.results[i];
-          if (r.isFinal) finalRef.current += r[0].transcript + " ";
-          else inter += r[0].transcript;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seconds, recording]);
+
+  // ao fechar o modal ou desmontar, liberta o microfone
+  useEffect(() => {
+    if (!open) stop();
+    return () => stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  /** Medidor de volume ao vivo (prova visual de que o microfone está a captar). */
+  const startMeter = (stream: MediaStream) => {
+    try {
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new Ctx();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      audioCtxRef.current = ctx;
+      const buf = new Uint8Array(analyser.fftSize);
+      let last = 0;
+      const tick = (now: number) => {
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (const v of buf) sum += ((v - 128) / 128) ** 2;
+        const rms = Math.min(1, Math.sqrt(sum / buf.length) * 4);
+        if (now - last > 70) {
+          last = now;
+          setLevels((l) => [...l.slice(1), rms]);
         }
-        setTranscript(finalRef.current.trim());
-        setInterim(inter);
+        rafRef.current = requestAnimationFrame(tick);
       };
-      rec.onerror = (e) => e.error !== "no-speech" && e.error !== "aborted" && toast({ tone: "aviso", title: "Transcrição interrompida", body: e.error });
-      rec.onend = () => setInterim("");
+      rafRef.current = requestAnimationFrame(tick);
+    } catch {
+      // sem Web Audio: só não há medidor
+    }
+  };
+
+  const stopMeter = () => {
+    cancelAnimationFrame(rafRef.current);
+    audioCtxRef.current?.close().catch(() => undefined);
+    audioCtxRef.current = null;
+    setLevels(Array(28).fill(0));
+  };
+
+  /** Inicia (ou reinicia) o reconhecimento. O Chrome termina-o sozinho após silêncio: reinicia-se enquanto se grava. */
+  const startRecognition = () => {
+    const Ctor = getSR();
+    if (!Ctor || srFailedRef.current) return;
+    const rec = new Ctor();
+    rec.lang = lang;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onstart = () => setTranscribing(true);
+    rec.onresult = (e) => {
+      restartsRef.current = 0;
+      netErrorsRef.current = 0;
+      let inter = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) finalRef.current += r[0].transcript.trim() + " ";
+        else inter += r[0].transcript;
+      }
+      interimRef.current = inter;
+      setTranscript(finalRef.current.trim());
+      setInterim(inter);
+    };
+    rec.onerror = (e) => {
+      if (e.error === "no-speech" || e.error === "aborted") return; // silêncio: o onend reinicia
+      if (e.error === "network" && ++netErrorsRef.current <= 2) return; // falha de rede pontual: tenta de novo
+      srFailedRef.current = true;
+      setSrError(SR_ERRORS[e.error] ?? `A transcrição parou (${e.error}). O áudio continua a ser gravado.`);
+    };
+    rec.onend = () => {
+      // o que estava a ser reconhecido não se perde quando a sessão termina
+      if (interimRef.current.trim()) {
+        finalRef.current += interimRef.current.trim() + " ";
+        interimRef.current = "";
+        setTranscript(finalRef.current.trim());
+      }
+      setInterim("");
+      setTranscribing(false);
+      if (wantRef.current && !srFailedRef.current && restartsRef.current++ < 60)
+        setTimeout(() => wantRef.current && startRecognition(), 250);
+    };
+    try {
       rec.start();
       recRef.current = rec;
+    } catch (err) {
+      setSrError(`Não foi possível iniciar a transcrição: ${(err as Error).message}`);
     }
+  };
+
+  const start = async () => {
+    if (!window.isSecureContext) {
+      setSrError("O microfone só funciona em páginas seguras (https:// ou localhost). Abre o TRADX pelo endereço https.");
+      return;
+    }
+    setSrError(null);
+    srFailedRef.current = false;
+    restartsRef.current = 0;
+    netErrorsRef.current = 0;
+    interimRef.current = "";
+    finalRef.current = transcript ? transcript + " " : "";
+    setAudioBlob(null);
+    audioRef.current = null;
+    const hasSR = Boolean(getSR());
+    const useRecorder = !(hasSR && isAndroid());
+
+    if (useRecorder) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        streamRef.current = stream;
+        const mr = new MediaRecorder(stream);
+        chunksRef.current = [];
+        mr.ondataavailable = (e) => e.data.size && chunksRef.current.push(e.data);
+        mr.onstop = () => {
+          const blob = new Blob(chunksRef.current, { type: mr.mimeType || "audio/webm" });
+          audioRef.current = blob;
+          setAudioBlob(blob.size ? blob : null);
+          stream.getTracks().forEach((tr) => tr.stop());
+        };
+        mr.start(1000);
+        mediaRef.current = mr;
+        startMeter(stream);
+      } catch (err) {
+        const name = (err as DOMException).name;
+        setSrError(MIC_ERRORS[name] ?? `Microfone indisponível (${name || "erro desconhecido"}). Podes escrever a nota manualmente.`);
+        return;
+      }
+    }
+    wantRef.current = true;
+    startRecognition();
     setSeconds(0);
     setRecording(true);
   };
 
-  const stop = () => {
-    recRef.current?.stop();
-    mediaRef.current?.state === "recording" && mediaRef.current.stop();
+  function stop() {
+    wantRef.current = false;
+    try {
+      recRef.current?.stop();
+    } catch {
+      // já parado
+    }
+    recRef.current = null;
+    if (mediaRef.current?.state === "recording") mediaRef.current.stop();
+    else streamRef.current?.getTracks().forEach((t) => t.stop());
+    mediaRef.current = null;
+    streamRef.current = null;
+    stopMeter();
+    setTranscribing(false);
     setRecording(false);
+  }
+
+  const changeLang = (v: string) => {
+    setLang(v);
+    localStorage.setItem(LANG_KEY, v);
+    if (srError === SR_ERRORS["language-not-supported"]) {
+      srFailedRef.current = false;
+      setSrError(null);
+    }
   };
 
   const analyse = async () => {
@@ -196,6 +377,13 @@ export function VoiceRecorder() {
 
   const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
   const ss = String(seconds % 60).padStart(2, "0");
+  const statusText = !recording
+    ? "Toca para gravar uma nota de poucos segundos depois do trade."
+    : transcribing
+      ? "A ouvir e a transcrever… descreve o trade, o que sentiste e o que farias diferente."
+      : supported && !srFailedRef.current
+        ? "A ligar a transcrição…"
+        : "A gravar só o áudio (sem transcrição). Escreve a nota no fim.";
 
   return (
     <Modal
@@ -221,7 +409,14 @@ export function VoiceRecorder() {
     >
       {step === "gravar" && (
         <div className="space-y-5">
-          <div className="silver-glow flex flex-col items-center py-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-n-500">Idioma da transcrição</span>
+            <Select value={lang} onChange={(e) => changeLang(e.target.value)} disabled={recording} className="w-64" aria-label="Idioma da transcrição">
+              {LANGS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+            </Select>
+          </div>
+
+          <div className="silver-glow flex flex-col items-center py-2">
             <button
               onClick={recording ? stop : start}
               className={cn("relative flex h-24 w-24 items-center justify-center rounded-full transition", recording ? "bg-n-950 text-black" : "btn-silver")}
@@ -231,11 +426,42 @@ export function VoiceRecorder() {
               {recording ? <Square size={28} fill="currentColor" /> : <Mic size={34} />}
             </button>
             <p className="tnum mt-4 text-2xl font-semibold text-n-950">{mm}:{ss}</p>
-            <p className="mt-1 text-center text-sm text-n-600">
-              {recording ? "A ouvir… descreve o trade, o que sentiste e o que farias diferente." : "Toca para gravar uma nota de poucos segundos depois do trade."}
-            </p>
-            {!supported && <p className="mt-2 text-center text-xs text-warn">Este browser não transcreve voz. Grava o áudio e escreve a nota abaixo, ou usa Chrome/Edge.</p>}
+
+            {/* medidor de volume: mostra que o microfone está mesmo a captar */}
+            <div className="mt-3 flex h-8 items-center gap-[3px]" aria-hidden>
+              {levels.map((v, i) => (
+                <span key={i} className="w-1 rounded-full bg-n-800 transition-[height] duration-75" style={{ height: `${Math.max(3, v * 32)}px`, opacity: recording ? 0.35 + v * 0.65 : 0.2 }} />
+              ))}
+            </div>
+
+            {recording && (
+              <span className={cn("mt-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px]", transcribing ? "border-n-600 text-n-950" : "border-n-300 text-n-600")}>
+                <span className={cn("h-1.5 w-1.5 rounded-full", transcribing ? "animate-pulse bg-n-950" : "bg-n-500")} />
+                {transcribing ? "A transcrever" : "Só a gravar áudio"}
+              </span>
+            )}
+            <p className="mt-2 text-center text-sm text-n-600" role="status">{statusText}</p>
+            {!supported && (
+              <p className="mt-2 text-center text-xs text-warn">
+                Este browser não transcreve voz (ex.: Firefox). O áudio é gravado e podes escrever a nota abaixo — para transcrever usa Chrome, Edge ou Safari.
+              </p>
+            )}
+            {!secure && <p className="mt-2 text-center text-xs text-warn">Página sem HTTPS: o browser não deixa usar o microfone aqui.</p>}
           </div>
+
+          {srError && (
+            <p className="flex items-start gap-2 rounded-xl border border-warn/40 bg-warn/[0.06] px-3 py-2 text-xs text-n-800" role="alert">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warn" /> {srError}
+            </p>
+          )}
+
+          {audioUrl && !recording && (
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-n-600">Ouvir a gravação</p>
+              <audio controls src={audioUrl} className="w-full" />
+            </div>
+          )}
+
           <Field label="Transcrição" hint="Podes corrigir antes de analisar">
             <Textarea
               value={transcript + (interim ? (transcript ? " " : "") + interim : "")}

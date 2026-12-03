@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Flame, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { cn } from "./ui";
+import { LiveCandles } from "./live-candles";
 import { pct } from "@/lib/format";
 
 const ZONES = [
@@ -55,8 +56,14 @@ export function Trend({ history }: { history: { date: string; score: number | nu
   const id = useId().replace(/:/g, "");
   const pts = history.map((h, i) => ({ i, v: h.score, date: h.date })).filter((p): p is { i: number; v: number; date: string } => p.v !== null);
   const [hover, setHover] = useState<number | null>(null);
-  if (pts.length < 2)
-    return <div className="flex h-full items-center justify-center text-[11px] text-n-500">A tendência aparece com mais dias de trades.</div>;
+  // com 1-2 dias a "curva" virava um bloco: mostra-se uma mensagem até haver 3 dias com trades
+  if (pts.length < 3)
+    return (
+      <div className="flex h-full items-end justify-end pb-1 text-right text-[11px] leading-snug text-n-500">
+        A tendência do score aparece
+        <br />a partir de 3 dias com trades ({pts.length}/3).
+      </div>
+    );
 
   const W = 320;
   const H = 96;
@@ -101,13 +108,13 @@ export function Trend({ history }: { history: { date: string; score: number | nu
       >
         <defs>
           <linearGradient id={`a${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#e5e5e5" stopOpacity="0.28" />
-            <stop offset="1" stopColor="#e5e5e5" stopOpacity="0" />
+            <stop offset="0" style={{ stopColor: "rgb(var(--ink))" }} stopOpacity="0.28" />
+            <stop offset="1" style={{ stopColor: "rgb(var(--ink))" }} stopOpacity="0" />
           </linearGradient>
           <linearGradient id={`l${id}`} x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#737373" />
-            <stop offset="0.6" stopColor="#d4d4d4" />
-            <stop offset="1" stopColor="#ffffff" />
+            <stop offset="0" style={{ stopColor: "var(--color-n-500)" }} />
+            <stop offset="0.6" style={{ stopColor: "var(--color-n-700)" }} />
+            <stop offset="1" style={{ stopColor: "var(--color-n-950)" }} />
           </linearGradient>
           <filter id={`g${id}`} x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="3" />
@@ -115,20 +122,21 @@ export function Trend({ history }: { history: { date: string; score: number | nu
         </defs>
         {[50, 65, 80].filter((t) => t > lo && t < hi).map((t) => (
           <g key={t}>
-            <line x1={0} x2={W} y1={y(t)} y2={y(t)} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
+            <line x1={0} x2={W} y1={y(t)} y2={y(t)} style={{ stroke: "rgb(var(--ink) / 0.08)" }} strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
           </g>
         ))}
-        <path d={area} fill={`url(#a${id})`} className="animate-fade-up" />
+        {/* preenchimento ténue: os candles de fundo já dão a leitura de gráfico */}
+        {pts.length >= 5 && <path d={area} fill={`url(#a${id})`} opacity={0.35} className="animate-fade-up" />}
         {/* brilho por baixo da linha */}
-        <path d={d} fill="none" stroke="#fafafa" strokeOpacity="0.35" strokeWidth="4" filter={`url(#g${id})`} vectorEffect="non-scaling-stroke" />
+        <path d={d} fill="none" style={{ stroke: "rgb(var(--ink))" }} strokeOpacity="0.35" strokeWidth="4" filter={`url(#g${id})`} vectorEffect="non-scaling-stroke" />
         <path d={d} pathLength={1} fill="none" stroke={`url(#l${id})`} strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="vs-draw" />
-        {hp && <line x1={x(hp.i)} x2={x(hp.i)} y1={0} y2={H} stroke="rgba(255,255,255,0.18)" vectorEffect="non-scaling-stroke" />}
+        {hp && <line x1={x(hp.i)} x2={x(hp.i)} y1={0} y2={H} style={{ stroke: "rgb(var(--ink) / 0.18)" }} vectorEffect="non-scaling-stroke" />}
       </svg>
       {/* ponto final a pulsar (fora do SVG esticado, para ficar redondo) */}
       <span className="pointer-events-none absolute" style={{ left: `${(last[0] / W) * 100}%`, top: `${(last[1] / H) * 100}%` }}>
         <svg width="28" height="28" viewBox="-14 -14 28 28" className="-translate-x-1/2 -translate-y-1/2 overflow-visible">
-          <circle r="4" fill="#fafafa" className="vs-pulse" />
-          <circle r="4" fill="#fafafa" stroke="#000" strokeWidth="1.5" />
+          <circle r="4" style={{ fill: "rgb(var(--ink))" }} className="vs-pulse" />
+          <circle r="4" style={{ fill: "rgb(var(--ink))", stroke: "rgb(var(--paper))" }} strokeWidth="1.5" />
         </svg>
       </span>
       {hp && (
@@ -145,8 +153,14 @@ export function Trend({ history }: { history: { date: string; score: number | nu
 
 // ───────── Medidor por zonas ─────────
 
-const SEGMENTS = 50;
+const SEGMENTS = 40;
+/** índices onde começam as zonas 50, 65 e 80 (pequeno espaço extra entre zonas) */
+const ZONE_STARTS = [50, 65, 80].map((v) => Math.round((v / 100) * SEGMENTS));
 
+/**
+ * Medidor crescente: cada barra é mais alta do que a anterior (como uma escada de força),
+ * as preenchidas crescem ao montar e o brilho continua a passar "a carregar".
+ */
 export function LevelMeter({ value }: { value: number }) {
   const mounted = useMounted();
   const filled = Math.round((Math.max(0, Math.min(100, value)) / 100) * SEGMENTS);
@@ -154,22 +168,25 @@ export function LevelMeter({ value }: { value: number }) {
   return (
     <div>
       <div className="relative">
-        <div className="flex h-9 items-end gap-[3px]" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-label="Vaelor Score">
+        <div className="flex h-16 items-end gap-[3px] sm:h-[72px]" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-label="Vaelor Score">
           {Array.from({ length: SEGMENTS }, (_, i) => {
-            const on = mounted && i < filled;
+            const on = i < filled;
             const tip = i === filled - 1;
-            const boundary = [25, 32, 40].includes(i); // 50, 65, 80
+            const k = i / (SEGMENTS - 1); // 0 → 1 da esquerda para a direita
+            const target = 18 + k * 82; // altura crescente: 18% → 100%
             return (
               <span
                 key={i}
-                className={cn("relative flex-1 rounded-[2px] transition-all duration-500", boundary && "ml-1")}
+                className={cn("relative flex-1 rounded-t-[3px] rounded-b-[1px]", ZONE_STARTS.includes(i) && "ml-1.5", tip && mounted && "vs-tip")}
                 style={{
-                  height: tip ? "100%" : on ? `${62 + (i / SEGMENTS) * 30}%` : "38%",
+                  // as preenchidas crescem do chão ao montar; as vazias ficam como "degraus" por atingir
+                  height: on ? `${mounted ? target : 4}%` : `${target}%`,
+                  transition: "height 700ms cubic-bezier(.2,.8,.2,1)",
+                  transitionDelay: `${i * 18}ms`,
                   background: on
-                    ? `linear-gradient(180deg, rgba(255,255,255,${0.55 + (i / SEGMENTS) * 0.45}) 0%, rgba(163,163,163,${0.45 + (i / SEGMENTS) * 0.4}) 100%)`
-                    : "rgba(255,255,255,0.07)",
-                  boxShadow: tip && on ? "0 0 12px rgba(250,250,250,0.75), 0 0 2px #fff" : undefined,
-                  transitionDelay: `${i * 14}ms`,
+                    ? `linear-gradient(180deg, rgb(var(--ink) / ${0.62 + k * 0.38}) 0%, rgba(150,150,150,${0.5 + k * 0.35}) 100%)`
+                    : "linear-gradient(180deg, rgb(var(--ink) / 0.06) 0%, rgb(var(--ink) / 0.02) 100%)",
+                  boxShadow: on ? "inset 0 1px 0 rgb(var(--paper) / 0.35)" : "inset 0 0 0 1px rgb(var(--ink) / 0.04)",
                 }}
               />
             );
@@ -216,7 +233,7 @@ export function SegmentBar({ label, weight, value, delay = 0 }: { label: string;
             key={i}
             className="flex-1 rounded-[1.5px] transition-colors duration-300"
             style={{
-              background: mounted && i < filled ? `rgba(245,245,245,${0.35 + (i / n) * 0.65})` : "rgba(255,255,255,0.07)",
+              background: mounted && i < filled ? `rgb(var(--ink) / ${0.35 + (i / n) * 0.6})` : "rgb(var(--ink) / 0.08)",
               transitionDelay: `${delay + i * 18}ms`,
             }}
           />
@@ -256,7 +273,7 @@ export function ScorePanel(p: ScorePanelProps) {
     <div className={cn("silver-glow min-w-0", p.className)}>
       <div className="glass relative overflow-hidden rounded-[24px] p-5 sm:p-6">
         {/* luz a respirar atrás do número */}
-        <div aria-hidden className="vs-breathe pointer-events-none absolute -left-10 -top-10 h-56 w-56 rounded-full bg-[radial-gradient(circle,rgba(250,250,250,0.22),transparent_65%)] blur-2xl" />
+        <div aria-hidden className="vs-breathe pointer-events-none absolute -left-10 -top-10 h-56 w-56 rounded-full bg-[radial-gradient(circle,var(--breathe),transparent_65%)] blur-2xl" />
 
         <div className="relative flex items-start justify-between gap-3">
           <div>
@@ -271,7 +288,10 @@ export function ScorePanel(p: ScorePanelProps) {
         </div>
 
         <div className="relative mt-4 grid items-end gap-4 sm:grid-cols-[auto_1fr]">
-          <div>
+          {/* candles vivos presos a este bloco (número + tendência): nunca invadem o medidor,
+              seja qual for a largura do painel; ocupam a largura toda do cartão (-inset-x = padding) */}
+          <LiveCandles className="absolute -left-5 -top-3 h-[calc(100%+1rem)] w-[calc(100%+2.5rem)] sm:-left-6 sm:w-[calc(100%+3rem)]" opacity={0.18} />
+          <div className="relative">
             <div className="flex items-end gap-1.5">
               <span className="tnum text-chrome text-7xl font-semibold leading-none tracking-tighter sm:text-[84px]">{Math.round(shown)}</span>
               <span className="mb-2 text-sm text-n-500">/100</span>
@@ -283,7 +303,7 @@ export function ScorePanel(p: ScorePanelProps) {
               </span>
             )}
           </div>
-          <div className="h-24 min-w-0">
+          <div className="relative h-24 min-w-0">
             <Trend history={p.history} />
             <p className="sr-only">Tendência do Vaelor Score nos últimos {p.history.length} dias</p>
           </div>

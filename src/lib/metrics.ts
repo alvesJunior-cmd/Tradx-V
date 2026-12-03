@@ -515,6 +515,33 @@ export interface VaelorScore {
   missing: string[];
 }
 
+/**
+ * Uso do limite de drawdown (pior conta). Só depende de todos os trades e das contas, por isso
+ * fica em cache por array: o histórico de 14 dias chamava-o 14 vezes com o mesmo resultado.
+ */
+const ddCache = new WeakMap<Trade[], WeakMap<Account[], number>>();
+function drawdownUsageOf(all: Trade[], accounts: Account[]): number {
+  const hit = ddCache.get(all)?.get(accounts);
+  if (hit !== undefined) return hit;
+  const byAcc = groupBy(all, (t) => t.accountId);
+  const usages: number[] = [];
+  for (const acc of accounts) {
+    const own = byAcc.get(acc.id);
+    if (!own?.length) continue;
+    if (acc.propRules) {
+      const dd = maxDrawdown(own, acc.initialBalance);
+      usages.push(dd.abs / ((acc.initialBalance * acc.propRules.maxDrawdownPct) / 100));
+    } else {
+      // conta pessoal: referência de 10% de drawdown
+      usages.push(maxDrawdown(own, acc.initialBalance).pct / 0.1);
+    }
+  }
+  const v = usages.length ? Math.max(...usages) : 0;
+  if (!ddCache.has(all)) ddCache.set(all, new WeakMap());
+  ddCache.get(all)!.set(accounts, v);
+  return v;
+}
+
 export function scoreLabel(score: number): VaelorScore["label"] {
   if (score >= 80) return "Elite";
   if (score >= 65) return "Consistente";
@@ -580,19 +607,7 @@ export function vaelorScore(input: {
     trades.filter((t) => t.risk > 0 && riskPct(t, accounts) <= plan.maxRiskPerTradePct + 1e-9)
       .length /
     trades.length;
-  const usages: number[] = [];
-  for (const acc of accounts) {
-    const own = all.filter((t) => t.accountId === acc.id);
-    if (!own.length) continue;
-    if (acc.propRules) {
-      const dd = maxDrawdown(own, acc.initialBalance);
-      usages.push(dd.abs / ((acc.initialBalance * acc.propRules.maxDrawdownPct) / 100));
-    } else {
-      // conta pessoal: referência de 10% de drawdown
-      usages.push(maxDrawdown(own, acc.initialBalance).pct / 0.1);
-    }
-  }
-  const drawdownUsage = usages.length ? Math.max(...usages) : 0;
+  const drawdownUsage = drawdownUsageOf(all, accounts);
   const R = 50 * riskAdherence + 50 * (1 - clamp01(drawdownUsage));
 
   // P — Psicologia: emoção, foco e confiança (1..5) e penalização por tilt

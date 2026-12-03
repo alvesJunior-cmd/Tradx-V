@@ -3,7 +3,7 @@ import cn from "clsx";
 export function LogoMark({ size = 32, className }: { size?: number; className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src="/icon.svg" width={size} height={size} alt="" className={cn("shrink-0", className)} />
+    <img src="/icon.svg?v=3" width={size} height={size} alt="" className={cn("shrink-0", className)} />
   );
 }
 

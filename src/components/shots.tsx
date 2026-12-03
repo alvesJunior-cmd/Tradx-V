@@ -8,6 +8,7 @@ import { compressImage, useBlobUrl, useShotUrl } from "@/lib/shots";
 import { rMultiple, statusOf } from "@/lib/metrics";
 import { dateTime, money, rr } from "@/lib/format";
 import type { Trade, TradeStage } from "@/lib/types";
+import { TradeDecisions } from "./trade-decisions";
 
 // ───────── Estado do trade (neutro: as cores ficam reservadas a Take Profit / Loss Trade) ─────────
 
@@ -288,16 +289,29 @@ export function ShotViewerModal() {
         {t.setup && <span className="text-n-500">{t.setup}</span>}
         {acc && <span className="text-n-500">{acc.name}</span>}
       </div>
-      {t.shots?.before || t.shots?.after ? (
-        <ShotCompare before={t.shots?.before} after={t.shots?.after} />
-      ) : (
-        <div className="flex aspect-video flex-col items-center justify-center rounded-xl border border-dashed border-n-300 text-center">
-          <ImagePlus size={28} className="text-n-500" />
-          <p className="mt-2 text-sm text-n-800">Este trade ainda não tem screenshots</p>
-          <p className="mt-1 text-xs text-n-500">Guarda a análise (antes) e o resultado (depois) para rever o que viste.</p>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="min-w-0">
+          {t.shots?.before || t.shots?.after ? (
+            <ShotCompare before={t.shots?.before} after={t.shots?.after} />
+          ) : (
+            <div className="flex aspect-video flex-col items-center justify-center rounded-xl border border-dashed border-n-300 text-center">
+              <ImagePlus size={28} className="text-n-500" />
+              <p className="mt-2 text-sm text-n-800">Este trade ainda não tem screenshots</p>
+              <p className="mt-1 text-xs text-n-500">Guarda a análise (antes) e o resultado (depois) para rever o que viste.</p>
+            </div>
+          )}
+          {t.notes && (
+            <div className="mt-4">
+              <p className="mb-1 text-[10px] font-medium uppercase tracking-[0.16em] text-n-500">A tua análise</p>
+              <p className="whitespace-pre-line text-sm leading-relaxed text-n-800">{t.notes}</p>
+            </div>
+          )}
         </div>
-      )}
-      {t.notes && <p className="mt-4 text-sm leading-relaxed text-n-700">{t.notes}</p>}
+        {/* contexto: só as decisões que o trader tomou neste trade */}
+        <aside className="rounded-2xl border border-n-200 bg-n-50 p-4 lg:max-h-[70vh] lg:overflow-y-auto" aria-label="As tuas decisões neste trade">
+          <TradeDecisions t={t} />
+        </aside>
+      </div>
     </Modal>
   );
 }

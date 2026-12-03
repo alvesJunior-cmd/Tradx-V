@@ -12,10 +12,10 @@ import {
   tiltEvents,
   vaelorScore,
   whatIfPlan,
-} from "../metrics";
+} from "../metrics.ts";
 import type { Account, JournalEntry, Trade, TradingPlan } from "../types";
-import { strategyInsights, strategyStats } from "../strategy-insights";
-import { conceptsOf, strategyOf } from "../strategies";
+import { strategyInsights, strategyStats } from "../strategy-insights.ts";
+import { conceptsOf, strategyOf } from "../strategies.ts";
 
 export interface TraderSnapshot {
   generatedAt: string;

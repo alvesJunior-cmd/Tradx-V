@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import { ChevronDown, X } from "lucide-react";
-import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import type { TradeStatus } from "@/lib/types";
 
 export const cn = clsx;
@@ -113,23 +113,116 @@ export function Field({ label, hint, children, className }: { label: ReactNode; 
   );
 }
 
-/** Escala 1-5 (emoção, foco, confiança). */
-export function Scale5({ value, onChange, label, low = "Mau", high = "Excelente" }: { value: number; onChange: (n: number) => void; label: string; low?: string; high?: string }) {
+/** Palavras de cada nível (1-5), para o trader perceber o que está a marcar. */
+const SCALE_WORDS: Record<string, string[]> = {
+  emoção: ["Muito tenso", "Tenso", "Neutro", "Calmo", "Excelente"],
+  "estado emocional": ["Muito tenso", "Tenso", "Neutro", "Calmo", "Excelente"],
+  foco: ["Disperso", "Distraído", "Normal", "Focado", "Foco total"],
+  confiança: ["Nenhuma", "Baixa", "Média", "Boa", "Alta"],
+};
+/** "4 · Calmo" para um nível de emoção/foco/confiança. */
+export const scaleWord = (label: string, v: number) => `${v} · ${(SCALE_WORDS[label.toLowerCase()] ?? [])[v - 1] ?? ""}`.trim();
+
+/**
+ * Escala 1-5 (emoção, foco, confiança) como controlo deslizante: trilho com preenchimento,
+ * botão que desliza (clicar, arrastar ou setas) e a palavra do nível a mudar com o valor.
+ */
+export function Scale5({
+  value,
+  onChange,
+  label,
+  words,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  label: string;
+  /** compatibilidade com a versão em blocos (ignorados: as palavras por nível substituem-nos) */
+  low?: string;
+  high?: string;
+  words?: string[];
+}) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+  const w = words ?? SCALE_WORDS[label.toLowerCase()] ?? ["Muito baixo", "Baixo", "Médio", "Alto", "Muito alto"];
+  const v = Math.min(5, Math.max(1, Math.round(value)));
+  const pctPos = ((v - 1) / 4) * 100;
+
+  const fromPointer = (clientX: number) => {
+    const r = trackRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const n = Math.min(5, Math.max(1, Math.round(((clientX - r.left) / r.width) * 4) + 1));
+    if (n !== v) onChange(n);
+  };
+
   return (
     <div>
-      <Label hint={low || high ? `${low} → ${high}` : undefined}>{label}</Label>
-      <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label={label}>
+      <div className="mb-1.5 flex items-baseline justify-between text-xs">
+        <span className="font-medium text-n-600">{label}</span>
+        {/* a palavra anima a cada mudança: confirmação visual de que o valor mudou */}
+        <span key={v} className="animate-scale-pop tnum font-medium text-n-950">
+          {v} · {w[v - 1]}
+        </span>
+      </div>
+      <div
+        ref={trackRef}
+        role="slider"
+        tabIndex={0}
+        aria-label={label}
+        aria-valuemin={1}
+        aria-valuemax={5}
+        aria-valuenow={v}
+        aria-valuetext={`${v} — ${w[v - 1]}`}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowUp") (e.preventDefault(), v < 5 && onChange(v + 1));
+          if (e.key === "ArrowLeft" || e.key === "ArrowDown") (e.preventDefault(), v > 1 && onChange(v - 1));
+          if (e.key === "Home") (e.preventDefault(), onChange(1));
+          if (e.key === "End") (e.preventDefault(), onChange(5));
+        }}
+        onPointerDown={(e) => {
+          dragging.current = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          fromPointer(e.clientX);
+        }}
+        onPointerMove={(e) => dragging.current && fromPointer(e.clientX)}
+        onPointerUp={() => (dragging.current = false)}
+        onPointerCancel={() => (dragging.current = false)}
+        className="group relative mx-2.5 h-9 cursor-pointer touch-none select-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-n-700 focus-visible:ring-offset-4 focus-visible:ring-offset-black"
+      >
+        {/* trilho */}
+        <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-white/10" />
+        {/* preenchimento: fica mais claro quanto mais alto o nível */}
+        <div
+          className="absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full transition-[width,background] duration-300 ease-out"
+          style={{ width: `${pctPos}%`, background: `linear-gradient(90deg, var(--color-n-400), var(--color-n-${[500, 600, 700, 800, 950][v - 1]}))` }}
+        />
+        {/* marcas dos 5 níveis */}
+        {[1, 2, 3, 4, 5].map((n) => (
+          <span
+            key={n}
+            className={cn(
+              "absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-colors duration-300",
+              n <= v ? "bg-n-800" : "bg-n-300",
+            )}
+            style={{ left: `${((n - 1) / 4) * 100}%` }}
+          />
+        ))}
+        {/* botão que desliza */}
+        <span
+          className="absolute top-1/2 h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-b from-white to-n-700 shadow-[0_0_0_4px_rgb(var(--ink)/0.08),0_4px_14px_rgba(0,0,0,0.35)] transition-[left] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-active:scale-110"
+          style={{ left: `${pctPos}%` }}
+        >
+          <span key={v} className="animate-ring-out absolute inset-0 rounded-full border border-white/60" />
+        </span>
+      </div>
+      <div className="relative mx-2.5 h-4 text-[10px] text-n-500">
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             key={n}
             type="button"
-            role="radio"
-            aria-checked={value === n}
+            tabIndex={-1}
             onClick={() => onChange(n)}
-            className={cn(
-              "tnum h-10 rounded-lg border text-sm font-medium transition",
-              value === n ? "border-n-700 bg-n-800 text-black" : "border-n-300 bg-n-50 text-n-600 hover:border-n-500",
-            )}
+            className={cn("tnum absolute w-5 -translate-x-1/2 text-center transition-colors", n === v ? "font-semibold text-n-950" : "hover:text-n-800")}
+            style={{ left: `${((n - 1) / 4) * 100}%` }}
           >
             {n}
           </button>
@@ -255,7 +348,8 @@ export function Modal({ open, onClose, title, children, size = "md", footer }: {
             <X size={18} />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
+        {/* overflow-x-hidden: brilhos decorativos (silver-glow) não podem criar scroll horizontal */}
+        <div className="overflow-y-auto overflow-x-hidden px-5 py-4">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-white/10 px-5 py-3.5">{footer}</div>}
       </div>
     </div>
