@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getSupabase } from "@/lib/supabase/client";
+import { authErrorText, useAuthProviders } from "@/lib/supabase/auth-providers";
 import { Button, Field, Glass, Input } from "./ui";
 import { LogoMark } from "./logo";
 
@@ -21,6 +22,14 @@ function Inner({ mode }: { mode: "entrar" | "registar" }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "erro" | "ok"; text: string } | null>(null);
+  // o botão Google só aparece quando o provedor está ativo no Supabase (senão abria uma página de erro)
+  const providers = useAuthProviders();
+
+  // erros devolvidos pelo /auth/callback (link expirado, OAuth cancelado…)
+  const erro = params.get("erro");
+  useEffect(() => {
+    if (erro) setMsg({ tone: "erro", text: authErrorText(erro) });
+  }, [erro]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,8 +58,7 @@ function Inner({ mode }: { mode: "entrar" | "registar" }) {
       router.push(next);
       router.refresh();
     } catch (err) {
-      const m = (err as Error).message;
-      setMsg({ tone: "erro", text: m.includes("Invalid login") ? "Email ou palavra-passe incorretos." : m });
+      setMsg({ tone: "erro", text: authErrorText((err as Error).message) });
     } finally {
       setBusy(false);
     }
@@ -62,13 +70,32 @@ function Inner({ mode }: { mode: "entrar" | "registar" }) {
     setBusy(true);
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}` } });
     setBusy(false);
-    setMsg(error ? { tone: "erro", text: error.message } : { tone: "ok", text: "Enviámos-te um link de acesso por email." });
+    setMsg(error ? { tone: "erro", text: authErrorText(error.message) } : { tone: "ok", text: "Enviámos-te um link de acesso por email." });
+  };
+
+  /** Envia o email para criar uma palavra-passe nova; o link abre /redefinir já com sessão. */
+  const recover = async () => {
+    const sb = getSupabase();
+    if (!sb || !email) return setMsg({ tone: "erro", text: "Escreve o teu email e carrega outra vez em \"Esqueceste-te da palavra-passe?\"." });
+    setBusy(true);
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/auth/callback?next=/redefinir` });
+    setBusy(false);
+    setMsg(
+      error
+        ? { tone: "erro", text: authErrorText(error.message) }
+        : { tone: "ok", text: "Se existir uma conta com este email, enviámos-te um link para criares uma palavra-passe nova." },
+    );
   };
 
   const google = async () => {
     const sb = getSupabase();
     if (!sb) return;
-    await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}` } });
+    setBusy(true);
+    const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}` } });
+    if (error) {
+      setBusy(false);
+      setMsg({ tone: "erro", text: authErrorText(error.message) });
+    }
   };
 
   return (
@@ -92,12 +119,19 @@ function Inner({ mode }: { mode: "entrar" | "registar" }) {
                 <Field label="Palavra-passe" hint={mode === "registar" ? "mín. 8 caracteres" : undefined}>
                   <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={mode === "registar" ? 8 : 1} autoComplete={mode === "registar" ? "new-password" : "current-password"} />
                 </Field>
+                {mode === "entrar" && (
+                  <div className="-mt-1 text-right">
+                    <button type="button" onClick={recover} disabled={busy} className="text-xs text-n-600 underline-offset-2 hover:text-n-950 hover:underline">
+                      Esqueceste-te da palavra-passe?
+                    </button>
+                  </div>
+                )}
                 <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
                   {busy && <Loader2 size={16} className="animate-spin" />} {mode === "entrar" ? "Entrar" : "Começar trial grátis"}
                 </Button>
               </form>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <Button type="button" onClick={google} disabled={busy}>Google</Button>
+              <div className={`mt-3 grid gap-2 ${providers.google ? "grid-cols-2" : "grid-cols-1"}`}>
+                {providers.google && <Button type="button" onClick={google} disabled={busy}>Continuar com Google</Button>}
                 <Button type="button" onClick={magicLink} disabled={busy}>Link por email</Button>
               </div>
             </>
