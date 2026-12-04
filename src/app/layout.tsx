@@ -2,9 +2,11 @@ import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { THEME_BOOT } from "@/lib/theme-boot";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: { default: "TRADX VAELOR — Diário de trading com IA", template: "%s · TRADX VAELOR" },
   description:
     "Regista operações por voz, mede a tua disciplina com o Vaelor Score e protege a tua conta de prop firm. Em português, com pagamentos locais.",
@@ -12,6 +14,14 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icon.svg?v=3", apple: "/icon.svg?v=3" },
   appleWebApp: { capable: true, title: "Vaelor", statusBarStyle: "black-translucent" },
+  openGraph: {
+    type: "website",
+    locale: "pt_PT",
+    siteName: "TRADX VAELOR",
+    title: "TRADX VAELOR — Diário de trading com IA",
+    description: "Regista operações por voz, mede a tua disciplina com o Vaelor Score e protege a tua conta de prop firm.",
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
